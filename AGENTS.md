@@ -28,3 +28,14 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+## Project rules
+- Backend is Lovable Cloud; the spec's "Edge Functions" are implemented as TanStack server routes (`/api/public/*`) and server functions, because this stack does not use Supabase Edge Functions.
+- Roles live in `public.user_roles` + `has_role()`, never on `profiles`, to prevent privilege escalation.
+- All app tables are admin-only via RLS (`has_role(auth.uid(),'admin')`); public writes (clicks, events) go through server routes with the service client after verifying the caller.
+- Session lives in browser storage, so the `_authenticated` layout runs client-side (`ssr: false`) and checks the session in `beforeLoad`.
+- Shared UI building blocks live in `src/components/app/`; design tokens only in `src/styles.css`.
+- Secrets VN_HASH_PEPPER and VN_ENCRYPTION_KEY back API-key hashing and AES-GCM encryption; rotating them invalidates stored keys and tokens.
+- Per-user journey tracking (Évolution page) is derived client-side from events via userJourneys() in src/lib/analytics.ts; no extra table, so it always matches the raw events.
+
+- Brand logo is an inline SVG in src/components/app/logo.tsx (LogoMark + Logo) using theme tokens, so it follows light/dark mode; public/favicon.svg mirrors it.
+- Mode B migration (direct links + tracker.js) is additive: /r/<code> redirect links stay working with link_mode='redirect'; visits_unified view merges legacy clicks and 'visit' events so historical stats stay consistent.
