@@ -16,35 +16,25 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
 const dbUrl =
-  process.env.LOVABLE_DB_MIGRATION_URL ??
-  (() => {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) {
-      console.error(
-        "❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY (or set LOVABLE_DB_MIGRATION_URL)"
-      );
-      process.exit(1);
-    }
-    // Build a Postgres connection string from the Supabase project ref.
-    // Format: postgresql://postgres.[ref]:[service_role_key]@aws-0-[region].pooler.supabase.com:6543/postgres
-    const ref = new URL(url).hostname.split(".")[0]; // e.g. obimebpvqmzqlxtxhwri
-    return `postgresql://postgres.${ref}:${key}@aws-0-eu-west-1.pooler.supabase.com:6543/postgres`;
-  })();
+  process.env.LOVABLE_DB_MIGRATION_URL || process.env.DATABASE_URL;
 
-console.log("🔄 Running migrations...");
+if (!dbUrl) {
+  console.log("ℹ️  Aucune URL PostgreSQL directe (DATABASE_URL ou LOVABLE_DB_MIGRATION_URL) configurée.");
+  console.log("   Veuillez exécuter les migrations SQL dans le SQL Editor de Supabase si ce n'est pas déjà fait.");
+} else {
+  console.log("🔄 Running migrations...");
+  const sql = postgres(dbUrl, { max: 1 });
+  const db = drizzle(sql);
 
-const sql = postgres(dbUrl, { max: 1 });
-const db = drizzle(sql);
-
-try {
-  await migrate(db, { migrationsFolder: "./drizzle/migrations" });
-  console.log("✅ Migrations applied successfully.");
-} catch (err) {
-  console.error("❌ Migration failed:", err);
-  process.exit(1);
-} finally {
-  await sql.end();
+  try {
+    await migrate(db, { migrationsFolder: "./drizzle/migrations" });
+    console.log("✅ Migrations applied successfully.");
+  } catch (err) {
+    console.error("❌ Migration failed:", err);
+    process.exit(1);
+  } finally {
+    await sql.end();
+  }
 }
 
 // If --seed flag is passed, run the admin seed
