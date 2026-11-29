@@ -15,6 +15,10 @@ export const Route = createFileRoute("/_authenticated")({
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user) throw redirect({ to: "/login" });
+    // Force password change on first login
+    if (user.user_metadata?.must_change_password) {
+      throw redirect({ to: "/reset-password" });
+    }
     const isAdmin = await fetchIsAdmin(user.id);
     return { user: { id: user.id, email: user.email ?? "" }, isAdmin };
   },

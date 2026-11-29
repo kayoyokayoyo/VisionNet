@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bun run deploy",
+  "outputDirectory": ".output",
+  "installCommand": "bun install",
+  "framework": null,
+  "regions": ["cdg1"],
+  "env": {
+    "SUPABASE_URL": "@supabase_url",
+    "SUPABASE_PUBLISHABLE_KEY": "@supabase_publishable_key",
+    "SUPABASE_PROJECT_ID": "@supabase_project_id",
+    "SUPABASE_SERVICE_ROLE_KEY": "@supabase_service_role_key",
+    "VN_HASH_PEPPER": "@vn_hash_pepper",
+    "VN_ENCRYPTION_KEY": "@vn_encryption_key",
+    "ADMIN_EMAIL": "@admin_email",
+    "ADMIN_PASSWORD": "@admin_password"
+  },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ]
+}

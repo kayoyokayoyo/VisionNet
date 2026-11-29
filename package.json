@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "migrate": "bun run scripts/migrate.ts",
+    "seed": "bun run scripts/seed-admin.ts",
+    "deploy": "bun run scripts/migrate.ts --seed && vite build"
   },
   "overrides": {
     "rolldown": "1.2.1",

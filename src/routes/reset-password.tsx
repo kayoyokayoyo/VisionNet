@@ -46,7 +46,10 @@ function ResetPage() {
     const r = schema.safeParse({ password, confirm });
     if (!r.success) { toast.error(r.error.issues[0]?.message ?? "Invalide"); return; }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: r.data.password });
+    const { error } = await supabase.auth.updateUser({
+      password: r.data.password,
+      data: { must_change_password: false },
+    });
     setBusy(false);
     if (error) { toast.error("Mise à jour impossible"); return; }
     toast.success("Mot de passe défini");
