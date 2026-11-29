@@ -39,3 +39,5 @@ use the editor.
 
 - Brand logo is an inline SVG in src/components/app/logo.tsx (LogoMark + Logo) using theme tokens, so it follows light/dark mode; public/favicon.svg mirrors it.
 - Mode B migration (direct links + tracker.js) is additive: /r/<code> redirect links stay working with link_mode='redirect'; visits_unified view merges legacy clicks and 'visit' events so historical stats stay consistent.
+- Affiliation uses the shared directLinkUrl helper for generated and displayed direct URLs; legacy conversion inserts a new row rather than changing the old code, preserving shared links and history.
+- Integration documentation derives public installation values from the selected SaaS and documents both signature formats; private credentials are never loaded into the guide or prompt.

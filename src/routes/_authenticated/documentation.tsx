@@ -1,316 +1,189 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Check, Copy } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
 import { CopyField } from "@/components/app/copy-field";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { saasListQuery } from "./saas";
 
 export const Route = createFileRoute("/_authenticated/documentation")({
-  head: () => ({
-    meta: [
-      { title: "Documentation · VisionNet" },
-      { name: "description", content: "Guide d'intégration de VisionNet : liens de suivi et envoi d'événements." },
-      { property: "og:title", content: "Documentation · VisionNet" },
-      { property: "og:description", content: "Guide d'intégration de VisionNet." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
-  component: Page,
+  head: () => ({ meta: [
+    { title: "Documentation · VisionNet" },
+    { name: "description", content: "Installez le script VisionNet et envoyez des événements signés avec x-site-id et x-timestamp." },
+    { property: "og:title", content: "Documentation · VisionNet" },
+    { property: "og:description", content: "Guide des liens directs, du suivi des visites et des événements signés, avec prompt d’intégration." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }), component: Page,
 });
-
 function Code({ children }: { children: string }) {
-  return <pre className="max-w-full overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed sm:p-4 sm:text-xs">{children}</pre>;
+  return <pre className="max-w-full overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed sm:p-4">{children}</pre>;
 }
-
-function CopyBlock({ children, label = "Copier" }: { children: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="space-y-2">
-      <div className="flex justify-end">
-        <Button type="button" size="sm" variant="outline" onClick={async () => {
-          await navigator.clipboard.writeText(children); setCopied(true); toast.success("Copié"); setTimeout(() => setCopied(false), 1500);
-        }}>{copied ? <Check className="size-4" /> : <Copy className="size-4" />}{label}</Button>
-      </div>
-      <Code>{children}</Code>
-    </div>
-  );
+async function copy(value: string) {
+  try { await navigator.clipboard.writeText(value); toast.success("Copié"); } catch { toast.error("Copie impossible : sélectionnez le texte et copiez-le manuellement"); }
 }
-
 const EVENTS = [
-  ["signup", "Le visiteur vient de créer son compte sur votre SaaS. À envoyer une seule fois par utilisateur."],
-  ["onboarding_step", "Une étape d'onboarding est franchie. Renseignez step (ex. « profil_complete ») pour distinguer les étapes."],
-  ["subscription_activated", "L'utilisateur active un abonnement payant."],
-  ["subscription_cancelled", "L'utilisateur résilie son abonnement."],
+  ["signup", "Après la création réussie du compte, par email ou OAuth."],
+  ["onboarding_step", "À chaque étape franchie, avec step renseigné."],
+  ["activation", "À la première action qui marque l’activation du compte."],
+  ["subscription_activated", "Après confirmation de l’abonnement par votre service de paiement."],
+  ["subscription_cancelled", "Après confirmation de la résiliation."],
 ] as const;
-
 const ERRORS = [
-  ["201", "Événement enregistré. linked: true si le ref_code correspond à un lien de ce SaaS."],
-  ["200 duplicate: true", "Même type + même utilisateur + même step déjà reçu : ignoré sans erreur."],
-  ["401 missing_api_key", "En-tête x-api-key absent."],
-  ["401 invalid_api_key", "Clé inconnue (SaaS supprimé ou clé régénérée)."],
-  ["401 missing_signature", "En-tête x-signature absent."],
-  ["401 invalid_signature", "Signature calculée avec un autre secret ou sur un autre corps que celui envoyé."],
-  ["401 stale_timestamp", "timestamp à plus de 5 minutes de l'heure réelle (horloge du serveur décalée ou valeur fixe)."],
-  ["400 invalid_payload", "JSON invalide, event_type inconnu ou champ requis manquant (voir details)."],
-  ["413 payload_too_large", "Corps supérieur à 32 000 caractères."],
-  ["429 rate_limited", "Plus de 120 requêtes par minute pour ce SaaS."],
-  ["500 storage_error", "Erreur d'enregistrement côté VisionNet : réessayez plus tard."],
+  ["201", "Événement enregistré. linked indique qu’une attribution a été trouvée, y compris un lien système."],
+  ["200 · duplicate: true", "Déjà reçu : même SaaS, type, utilisateur et étape. Ne pas créer une nouvelle inscription."],
+  ["401 · missing_credentials", "Il manque x-site-id ou l’ancienne clé x-api-key."],
+  ["401 · unknown_site / invalid_api_key", "Identifiant inconnu ou ancienne clé remplacée."],
+  ["401 · missing_timestamp", "Le nouveau format exige x-timestamp."],
+  ["401 · missing_signature / invalid_signature", "Secret incorrect ou signature calculée sur un autre contenu."],
+  ["401 · stale_timestamp", "Horodatage absent, invalide ou décalé de plus de 5 minutes."],
+  ["400 · invalid_payload", "JSON invalide, type inconnu ou champ requis manquant."],
+  ["413 · payload_too_large", "Corps supérieur à 32 000 caractères."],
+  ["429 · rate_limited", "Limite de 120 requêtes par minute et par SaaS atteinte."],
+  ["500 · storage_error", "Échec d’enregistrement. Réessayez avec un délai progressif."],
 ] as const;
-
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="min-w-0 space-y-4 border-t pt-6"><h2 className="text-lg font-semibold">{title}</h2>{children}</section>;
+}
 function Page() {
-  const [origin, setOrigin] = useState("https://votre-domaine");
+  const [origin, setOrigin] = useState("");
+  const [saasId, setSaasId] = useState("");
+  const { data: list } = useQuery(saasListQuery);
   useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => { if (!saasId && list?.[0]) setSaasId(list[0].id); }, [list, saasId]);
+  const saas = list?.find((s) => s.id === saasId);
   const endpoint = `${origin}/api/public/ingest-event`;
+  const script = `<script async src="${origin}/tracker.js" data-site-id="${saas?.site_id ?? "VOTRE_SITE_ID"}" data-key="${saas?.public_key ?? "VOTRE_CLE_PUBLIQUE"}"></script>`;
+  const node = `// Côté serveur uniquement (Node.js 18+)
+import { createHmac } from "node:crypto";
 
-  const capture = `// À exécuter sur TOUTES les pages publiques de votre SaaS (au minimum la page d'arrivée)
-const ref = new URLSearchParams(window.location.search).get("vn_ref");
-if (ref && /^[A-Za-z0-9_-]{4,16}$/.test(ref)) {
-  document.cookie = \`vn_ref=\${ref}; path=/; max-age=\${60 * 60 * 24 * 30}; SameSite=Lax\`;
-}`;
-
-  const node = `// Fichier serveur, ex. lib/visionnet.js (Node 18+)
-import crypto from "node:crypto";
-
-export async function sendVisionNetEvent({ eventType, userId, refCode, step, metadata }) {
+export async function sendVisionNetEvent({ eventType, userId, vnRef, visitorId, step, metadata }) {
+  const timestamp = String(Date.now());
   const body = JSON.stringify({
-    event_type: eventType,            // "signup" | "onboarding_step" | "subscription_activated" | "subscription_cancelled"
-    external_user_id: String(userId), // id de l'utilisateur dans VOTRE base
-    ref_code: refCode ?? null,        // valeur du cookie vn_ref, ou null
+    event_type: eventType,
+    external_user_id: String(userId),
+    vn_ref: vnRef ?? null,
+    visitor_id: visitorId ?? null,
     step: step ?? null,
-    timestamp: Date.now(),            // toujours l'heure actuelle
     metadata: metadata ?? {},
   });
-
-  const signature = crypto
-    .createHmac("sha256", process.env.VN_WEBHOOK_SECRET)
-    .update(body)                     // exactement la chaîne envoyée ci-dessous
-    .digest("hex");
-
+  const signature = createHmac("sha256", process.env.VN_WEBHOOK_SECRET)
+    .update(timestamp + "." + body).digest("hex");
   try {
     const res = await fetch("${endpoint}", {
       method: "POST",
+      signal: AbortSignal.timeout(5000),
       headers: {
         "content-type": "application/json",
-        "x-api-key": process.env.VN_API_KEY,
-        "x-signature": \`sha256=\${signature}\`,
+        "x-site-id": process.env.VN_SITE_ID,
+        "x-timestamp": timestamp,
+        "x-signature": "sha256=" + signature,
       },
       body,
     });
     if (!res.ok) console.error("VisionNet", res.status, await res.text());
-  } catch (e) {
-    console.error("VisionNet injoignable", e); // ne jamais bloquer l'inscription
+    return { status: res.status, ok: res.ok };
+  } catch {
+    console.error("VisionNet : envoi indisponible");
+    return { ok: false };
   }
 }
+// Après la création du compte : récupérer vn_ref et vn_vid
+// depuis les cookies / le formulaire et les conserver sur le profil.
+// await sendVisionNetEvent({ eventType: "signup", userId: user.id, vnRef, visitorId });`;
+  const python = `import hashlib, hmac, json, os, time, requests
 
-// Dans votre route d'inscription, APRÈS la création du compte :
-// await sendVisionNetEvent({ eventType: "signup", userId: user.id, refCode: req.cookies.vn_ref });`;
-
-  const python = `import hmac, hashlib, json, time, os, requests
-
-def send_visionnet_event(event_type, user_id, ref_code=None, step=None, metadata=None):
-    body = json.dumps({
-        "event_type": event_type,
-        "external_user_id": str(user_id),
-        "ref_code": ref_code,
-        "step": step,
-        "timestamp": int(time.time() * 1000),
-        "metadata": metadata or {},
-    })
-    sig = hmac.new(os.environ["VN_WEBHOOK_SECRET"].encode(), body.encode(), hashlib.sha256).hexdigest()
+def send_visionnet_event(event_type, user_id, vn_ref=None, visitor_id=None, step=None):
+    timestamp = str(int(time.time() * 1000))
+    body = json.dumps({"event_type": event_type, "external_user_id": str(user_id),
+                       "vn_ref": vn_ref, "visitor_id": visitor_id, "step": step})
+    signature = hmac.new(os.environ["VN_WEBHOOK_SECRET"].encode(),
+                         (timestamp + "." + body).encode(), hashlib.sha256).hexdigest()
     try:
-        r = requests.post("${endpoint}", data=body, timeout=5, headers={
+        response = requests.post("${endpoint}", data=body.encode(), timeout=5, headers={
             "content-type": "application/json",
-            "x-api-key": os.environ["VN_API_KEY"],
-            "x-signature": f"sha256={sig}",
+            "x-site-id": os.environ["VN_SITE_ID"],
+            "x-timestamp": timestamp,
+            "x-signature": "sha256=" + signature,
         })
-        if r.status_code >= 300:
-            print("VisionNet", r.status_code, r.text)
-    except Exception as e:
-        print("VisionNet injoignable", e)`;
-
-  const curl = `# Test de connexion depuis un terminal (remplacez les deux valeurs)
-export VN_API_KEY="vn_live_..."
-export VN_WEBHOOK_SECRET="..."
-
-BODY='{"event_type":"signup","external_user_id":"test_'$(date +%s)'","timestamp":'$(date +%s000)'}'
-SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$VN_WEBHOOK_SECRET" | sed 's/^.* //')
-curl -i -X POST "${endpoint}" \\
+        if not response.ok:
+            print("VisionNet", response.status_code, response.text)
+        return response.status_code
+    except requests.RequestException:
+        print("VisionNet : envoi indisponible")`;
+  const curl = `# VN_SITE_ID et VN_WEBHOOK_SECRET doivent déjà être définis.
+TS=$(node -p 'Date.now()')
+BODY='{"event_type":"signup","external_user_id":"test_'"$TS"'","metadata":{"vn_test":true}}'
+SIG=$(printf '%s' "$TS.$BODY" | openssl dgst -sha256 -hmac "$VN_WEBHOOK_SECRET" | sed 's/^.* //')
+curl --max-time 5 -i -X POST "${endpoint}" \\
   -H "content-type: application/json" \\
-  -H "x-api-key: $VN_API_KEY" \\
+  -H "x-site-id: $VN_SITE_ID" \\
+  -H "x-timestamp: $TS" \\
   -H "x-signature: sha256=$SIG" \\
-  -d "$BODY"
-# Réponse attendue : HTTP 201 {"ok":true,"duplicate":false,"linked":false}`;
+  --data-binary "$BODY"
+# Attendu : HTTP 201, ok:true, duplicate:false`;
+  const legacy = `// Compatibilité : conserver les intégrations x-api-key existantes.
+const body = JSON.stringify({
+  event_type: "signup", external_user_id: String(user.id),
+  ref_code: vnRef ?? null, timestamp: Date.now()
+});
+const signature = createHmac("sha256", process.env.VN_WEBHOOK_SECRET)
+  .update(body).digest("hex"); // Signe le corps SEUL dans l’ancien format.
+// POST ${endpoint}
+// content-type: application/json
+// x-api-key: VN_API_KEY (serveur uniquement)
+// x-signature: sha256=<signature>
+// Pas de x-site-id : sinon le nouveau format est sélectionné.`;
+  const prompt = `Connecte mon SaaS${saas ? ` « ${saas.name} » (${saas.url})` : ""} à VisionNet.
 
-  const prompt = `Tu dois connecter mon SaaS à VisionNet, un outil qui suit mes liens d'affiliation. Implémente exactement ce qui suit, sans rien inventer.
+1. LIENS DIRECTS ET VISITES
+Les liens d’affiliation sont l’URL de mon SaaS avec ?vn_ref=CODE, sans redirection par VisionNet. Les anciens liens /r/CODE restent compatibles.
+Installe ce script sur toutes les pages publiques, une seule fois par page :
+${script}
+Le script enregistre les visites, un identifiant visiteur vn_vid et la première référence vn_ref dans des cookies et en stockage local pendant 30 jours. Ne duplique pas son envoi de visit. Pour une application à navigation interne, vérifie les visites lors des changements de page sans charger le script deux fois.
+Les identifiants du script sont publics. Ne place jamais le secret de webhook ni la clé API dans le navigateur.
 
-CONTEXTE
-- Les visiteurs arrivent sur mon site via un lien VisionNet qui ajoute ?vn_ref=CODE à l'URL (CODE = 4 à 16 caractères parmi A-Z a-z 0-9 _ -).
-- Mon serveur doit envoyer à VisionNet un événement quand un utilisateur s'inscrit, franchit une étape d'onboarding, active ou résilie un abonnement.
+2. ATTRIBUTION
+À la création du compte (email ET OAuth), récupère window.VisionNet?.getRef() et window.VisionNet?.getVisitorId() ou les cookies vn_ref et vn_vid. Transmets-les au serveur et conserve-les sur le profil utilisateur pour les abonnements futurs. N’écrase pas une référence existante par une valeur vide. Si le serveur reçoit le cookie, vn_vid devient visitor_id et vn_ref devient vn_ref dans le JSON.
 
-1. CAPTURE DU CODE (côté navigateur, sur toutes les pages publiques)
-- Lire le paramètre vn_ref dans l'URL. S'il correspond à /^[A-Za-z0-9_-]{4,16}$/, l'enregistrer dans un cookie "vn_ref" (path=/, max-age=2592000, SameSite=Lax).
-- Ne pas écraser un cookie existant par une valeur vide.
-- Si l'inscription est faite via OAuth (Google, etc.), le cookie doit survivre à la redirection : lire le cookie côté serveur au moment où le compte est créé.
+3. SECRETS DU SERVEUR
+VN_SITE_ID=${saas?.site_id ?? "identifiant du site fourni par VisionNet"}
+VN_WEBHOOK_SECRET=secret de signature fourni par VisionNet, à ajouter aux secrets du serveur uniquement.
+Les clés sont affichées une seule fois dans SaaS connectés. Ne les invente pas, ne les journalise pas et ne les stocke pas dans le dépôt. Ne régénère pas des clés existantes sans autorisation.
 
-2. SECRETS (côté serveur uniquement, jamais dans le code navigateur ni dans le dépôt)
-- VN_API_KEY : clé d'API donnée par VisionNet (commence par vn_live_).
-- VN_WEBHOOK_SECRET : secret de signature donné par VisionNet.
+4. ENVOI SIGNÉ
+POST ${endpoint}
+En-têtes : content-type: application/json, x-site-id: VN_SITE_ID, x-timestamp: String(Date.now()), x-signature: sha256=<HMAC hex minuscule>.
+Sérialise une seule fois le JSON. Signe la chaîne exacte timestamp + "." + corps avec HMAC-SHA256 et VN_WEBHOOK_SECRET, puis envoie ce même corps avec le même x-timestamp. Écart d’horloge maximum : 5 minutes.
+JSON : event_type (signup, onboarding_step, activation, subscription_activated ou subscription_cancelled), external_user_id (texte non vide, 200 caractères max, même id pour tous les événements), vn_ref (ou ancien ref_code), visitor_id (100 caractères max), step (100 caractères max, requis par notre intégration pour distinguer les étapes), metadata (objet).
+Le timestamp du JSON n’est pas requis dans le nouveau format ; x-timestamp fait foi. Corps maximum : 32 000 caractères. Limite : 120 requêtes/minute/SaaS. Délai réseau : 5 secondes.
+Ne bloque jamais une inscription ou un paiement si VisionNet est indisponible. Journalise le statut et l’erreur sans secrets ; réessaie avec un délai progressif sur 429 et erreurs temporaires.
 
-3. FONCTION D'ENVOI (côté serveur)
-- Requête : POST ${endpoint}
-- En-têtes : content-type: application/json ; x-api-key: <VN_API_KEY> ; x-signature: sha256=<signature>
-- Corps JSON :
-  - event_type (requis) : "signup" | "onboarding_step" | "subscription_activated" | "subscription_cancelled"
-  - external_user_id (requis) : identifiant de l'utilisateur dans ma base, en texte, 200 caractères max, toujours le même pour un utilisateur
-  - timestamp (requis) : Date.now() au moment de l'envoi (millisecondes). Rejeté s'il s'écarte de plus de 5 minutes.
-  - ref_code (optionnel) : valeur du cookie vn_ref, ou null
-  - step (optionnel) : nom de l'étape, 100 caractères max, pour onboarding_step
-  - metadata (optionnel) : objet JSON libre (ex. { "plan": "pro" })
-- Signature : HMAC-SHA256 en hexadécimal minuscule, calculé avec VN_WEBHOOK_SECRET sur la chaîne JSON EXACTE envoyée dans le corps. Sérialiser une seule fois, signer cette chaîne, envoyer cette même chaîne. Ne pas re-sérialiser.
-- Taille max du corps : 32 000 caractères. Limite : 120 requêtes/minute.
-- Délai d'attente 5 secondes. En cas d'erreur, journaliser le code HTTP et le corps de réponse, mais ne JAMAIS bloquer ni annuler l'action de l'utilisateur.
+5. POINTS D’ENVOI
+signup après création réussie du compte, email et OAuth ; onboarding_step après chaque étape (step unique) ; activation à la première action significative ; subscription_activated et subscription_cancelled après vérification des webhooks de paiement, avec le même external_user_id et l’attribution sauvegardée.
+Préfère ces événements serveur signés. Ne double pas signup/activation avec le suivi navigateur. window.VisionNet.track("signup" ou "activation", {external_user_id: ...}) est une option de suivi public, pas une preuve de paiement.
 
-4. OÙ APPELER LA FONCTION
-- "signup" : juste après la création réussie du compte (email ET OAuth), avec ref_code = cookie vn_ref.
-- "onboarding_step" : à chaque étape franchie, avec step = nom de l'étape.
-- "subscription_activated" / "subscription_cancelled" : dans le webhook de paiement (ex. Stripe checkout.session.completed / customer.subscription.deleted), avec external_user_id = le même id que pour signup. Stocker vn_ref sur le profil utilisateur à l'inscription pour pouvoir le renvoyer ici.
+6. COMPATIBILITÉ
+Si mon SaaS utilise déjà x-api-key, garde-le fonctionnel : signer le corps JSON seul, inclure timestamp: Date.now() dans le JSON et envoyer x-api-key + x-signature, sans x-site-id. N’applique jamais la signature du nouveau format à l’ancien.
 
-5. RÉPONSES
-- 201 : enregistré. 200 avec duplicate:true : déjà reçu (même type + utilisateur + step), c'est normal.
-- 401 invalid_signature : la signature n'est pas calculée sur le corps exact ou le secret est faux.
-- 401 stale_timestamp : timestamp pas à l'heure actuelle.
-- 400 invalid_payload : champ manquant ou event_type invalide.
-- 429 : trop de requêtes, réessayer plus tard.
-
-6. TEST
-- Ajoute un moyen de tester (script ou route d'administration) qui envoie un "signup" avec external_user_id "test_<horodatage>" et affiche la réponse. Le résultat attendu est HTTP 201.`;
-
-  return (
-    <>
-      <PageHeader title="Documentation" />
-      <div className="grid max-w-4xl grid-cols-1 gap-4 sm:gap-6 [&>*]:min-w-0 [&_[data-slot=h]]:p-4 [&_[data-slot=h]]:sm:p-6 [&_[data-slot=c]]:px-4 [&_[data-slot=c]]:pb-4 [&_[data-slot=c]]:sm:px-6 [&_[data-slot=c]]:sm:pb-6">
-        <Card className="border-primary/40">
-          <CardHeader data-slot="h">
-            <CardTitle>Pourquoi je ne vois que des clics ?</CardTitle>
-          </CardHeader>
-          <CardContent data-slot="c" className="space-y-2 text-sm">
-            <p>VisionNet enregistre seul les <b>clics</b>, car le lien passe par VisionNet avant d'aller vers votre SaaS.</p>
-            <p>Les <b>inscriptions et abonnements</b> se passent sur votre SaaS : VisionNet ne peut pas les voir. Ils n'apparaissent que si <b>le serveur de votre SaaS envoie un événement</b> à VisionNet (étapes 2 à 4 ci-dessous). Sans cette connexion, vous n'aurez jamais que des clics.</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h">
-            <CardTitle>1. Créer le SaaS et ses liens</CardTitle>
-          </CardHeader>
-          <CardContent data-slot="c" className="text-sm">
-            <ol className="list-decimal space-y-2 pl-5">
-              <li>Page <b>SaaS</b> : ajoutez votre SaaS avec son URL. Copiez la <b>clé d'API</b> et le <b>secret de signature</b> : ils ne sont affichés qu'une fois. Perdus ? Régénérez-les (les anciens cessent de fonctionner).</li>
-              <li>Page <b>Affiliation</b> : créez un lien. Il ressemble à <code className="font-mono break-all">{origin}/r/CODE</code>. Un clic est enregistré puis le visiteur est redirigé vers l'URL de votre SaaS avec <code className="font-mono break-all">?vn_ref=CODE</code>.</li>
-              <li>Mettez la clé et le secret dans les variables d'environnement <b>du serveur</b> de votre SaaS : <code className="font-mono">VN_API_KEY</code> et <code className="font-mono">VN_WEBHOOK_SECRET</code>. Jamais dans le code du navigateur.</li>
-            </ol>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h">
-            <CardTitle>2. Garder le code du lien</CardTitle>
-            <CardDescription>Sans ce code, l'inscription est comptée mais pas reliée au lien.</CardDescription>
-          </CardHeader>
-          <CardContent data-slot="c" className="space-y-3 text-sm">
-            <Code>{capture}</Code>
-            <p className="text-muted-foreground">Conseil : à l'inscription, enregistrez aussi <code className="font-mono">vn_ref</code> sur le profil de l'utilisateur, pour le renvoyer plus tard avec l'abonnement.</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h">
-            <CardTitle>3. Envoyer les événements depuis votre serveur</CardTitle>
-            <CardDescription>Requête POST en JSON, signée en HMAC-SHA256 avec votre secret.</CardDescription>
-          </CardHeader>
-          <CardContent data-slot="c" className="space-y-4">
-            <CopyField label="Point d'entrée" value={endpoint} />
-            <Tabs defaultValue="node">
-              <TabsList className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto">
-                <TabsTrigger value="node">Node.js</TabsTrigger>
-                <TabsTrigger value="python">Python</TabsTrigger>
-                <TabsTrigger value="curl">Test cURL</TabsTrigger>
-              </TabsList>
-              <TabsContent value="node" className="min-w-0"><Code>{node}</Code></TabsContent>
-              <TabsContent value="python" className="min-w-0"><Code>{python}</Code></TabsContent>
-              <TabsContent value="curl" className="min-w-0"><Code>{curl}</Code></TabsContent>
-            </Tabs>
-            <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-              <li>Signez la chaîne JSON <b>exacte</b> que vous envoyez : sérialisez une fois, signez, envoyez la même chaîne.</li>
-              <li><code className="font-mono">timestamp</code> = l'heure actuelle ; plus de 5 minutes d'écart et l'événement est refusé.</li>
-              <li>Le navigateur ne doit jamais envoyer ces événements : le secret serait visible par tous.</li>
-            </ul>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h">
-            <CardTitle>4. Quand envoyer quoi</CardTitle>
-          </CardHeader>
-          <CardContent data-slot="c" className="space-y-4 text-sm">
-            <div className="divide-y rounded-md border">
-              {EVENTS.map(([k, v]) => (
-                <div key={k} className="grid gap-1 p-3 sm:grid-cols-[220px_1fr]">
-                  <code className="font-mono text-xs font-medium break-words">{k}</code>
-                  <span className="text-muted-foreground">{v}</span>
-                </div>
-              ))}
-            </div>
-            <ul className="space-y-1.5">
-              <li><code className="font-mono">event_type</code> — requis.</li>
-              <li><code className="font-mono">external_user_id</code> — requis, l'id de l'utilisateur chez vous (200 car. max), le même pour tous ses événements.</li>
-              <li><code className="font-mono">timestamp</code> — requis, millisecondes, secondes ou date ISO.</li>
-              <li><code className="font-mono">ref_code</code> — optionnel, la valeur de <code className="font-mono">vn_ref</code>. Doit appartenir à un lien de ce SaaS.</li>
-              <li><code className="font-mono">step</code> — optionnel, 100 car. max.</li>
-              <li><code className="font-mono">metadata</code> — optionnel, objet libre.</li>
-            </ul>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h">
-            <CardTitle>5. Vérifier que ça marche</CardTitle>
-          </CardHeader>
-          <CardContent data-slot="c" className="text-sm">
-            <ol className="list-decimal space-y-2 pl-5">
-              <li>Lancez le test cURL de l'étape 3 : vous devez obtenir <b>201</b>. La page <b>SaaS</b> affiche alors la date du dernier événement reçu.</li>
-              <li>Test complet : ouvrez votre lien d'affiliation en navigation privée, inscrivez-vous sur votre SaaS, puis regardez <b>Évolution</b> : l'utilisateur doit apparaître relié au bon canal.</li>
-              <li>Si l'inscription apparaît en « Direct », le code <code className="font-mono">vn_ref</code> n'a pas été gardé ou pas envoyé (étape 2).</li>
-            </ol>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h"><CardTitle>Réponses et erreurs</CardTitle></CardHeader>
-          <CardContent data-slot="c">
-            <div className="divide-y rounded-md border text-sm">
-              {ERRORS.map(([k, v]) => (
-                <div key={k} className="grid gap-1 p-3 sm:grid-cols-[minmax(0,220px)_1fr]">
-                  <code className="font-mono text-xs font-medium break-words">{k}</code>
-                  <span className="text-muted-foreground">{v}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader data-slot="h">
-            <CardTitle>Prompt pour votre agent IA</CardTitle>
-            <CardDescription>Copiez-le dans l'agent qui code votre SaaS (Lovable, Cursor, Claude…). Il contient toutes les règles exactes.</CardDescription>
-          </CardHeader>
-          <CardContent data-slot="c"><CopyBlock label="Copier le prompt">{prompt}</CopyBlock></CardContent>
-        </Card>
-      </div>
-    </>
-  );
+7. TESTS
+Crée un test serveur accessible uniquement à l’administrateur qui envoie signup avec external_user_id="test_"+Date.now() et metadata:{vn_test:true}. Attendu : HTTP 201 avec ok:true ; 200 duplicate:true est normal pour un événement déjà reçu (SaaS + type + utilisateur + step).
+Teste ensuite une vraie visite via un lien direct, puis une inscription sur le SaaS et vérifie son attribution dans VisionNet. Dans SaaS connectés > Connexion : Re-vérifier contrôle le script ; Envoyer un événement test valide la réception signée mais ne prouve pas que le serveur externe du SaaS est intégré. Vérifie la dernière erreur et les dates de visite/événement.
+Explique précisément les changements et ce qui reste à configurer, sans prétendre avoir testé ce qui ne l’a pas été.`;
+  return <>
+    <PageHeader title="Documentation" actions={<Button className="h-auto whitespace-normal py-2" onClick={() => copy(prompt)}><Copy className="size-4" />Copier le prompt d’intégration</Button>} />
+    <div className="max-w-4xl min-w-0 space-y-8 text-sm leading-relaxed">
+      <div className="max-w-sm"><Select value={saasId} onValueChange={setSaasId}><SelectTrigger aria-label="SaaS pour la documentation"><SelectValue placeholder="Choisir un SaaS" /></SelectTrigger><SelectContent>{list?.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
+      <Section title="1. Liens directs et attribution"><p>Créez votre SaaS dans <Link to="/saas" className="text-primary underline">SaaS connectés</Link>, puis vos liens dans <Link to="/affiliation" className="text-primary underline">Affiliation</Link>. Les nouveaux liens pointent directement vers votre site avec <code>?vn_ref=CODE</code>. Les anciens liens avec redirection restent actifs ; « Créer la version directe » ajoute un nouveau lien sans effacer leur historique.</p><p className="text-muted-foreground">Les liens système « Inconnu » et « Lien invalide » regroupent les événements sans attribution identifiable ou avec un code incorrect. Ils ne sont pas destinés au partage.</p></Section>
+      <Section title="2. Installer le script de suivi"><CopyField label="Script à placer dans le <head> du SaaS" value={script} /><p>Le script envoie les visites et conserve la première référence <code>vn_ref</code> et l’identifiant <code>vn_vid</code> pendant 30 jours. À l’inscription, transmettez-les au serveur et conservez-les sur le compte, y compris après une connexion Google ou une autre redirection OAuth.</p><Code>{`// Au moment de l’inscription, côté navigateur :\nconst vnRef = window.VisionNet?.getRef() ?? null;\nconst visitorId = window.VisionNet?.getVisitorId() ?? null;\n// Les transmettre au serveur avec les données d’inscription.`}</Code><p className="text-muted-foreground">Seuls l’identifiant du site et la clé publique du script vont dans le navigateur. Le secret de webhook et l’ancienne clé API restent exclusivement sur votre serveur.</p></Section>
+      <Section title="3. Envoyer les événements signés"><CopyField label="Adresse de réception" value={endpoint} /><p>Nouveau format : <code>x-site-id</code>, <code>x-timestamp</code> et <code>x-signature</code>. La signature est le HMAC-SHA256 de <code>timestamp + "." + corps JSON</code>. L’horodatage doit être à moins de 5 minutes de l’heure actuelle.</p><Tabs defaultValue="node" className="min-w-0"><TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4"><TabsTrigger value="node">Node.js</TabsTrigger><TabsTrigger value="python">Python</TabsTrigger><TabsTrigger value="curl">Test cURL</TabsTrigger><TabsTrigger value="legacy">Ancien format</TabsTrigger></TabsList>{[["node", node], ["python", python], ["curl", curl], ["legacy", legacy]].map(([id, code]) => id && code ? <TabsContent key={id} value={id} className="min-w-0 space-y-2"><div className="flex justify-end"><Button variant="outline" size="sm" onClick={() => copy(code)}><Copy className="size-4" />Copier</Button></div><Code>{code}</Code></TabsContent> : null)}</Tabs><p className="text-muted-foreground">Sérialisez le JSON une seule fois. Signez et envoyez exactement la même chaîne. L’ancien format x-api-key reste accepté et signe le corps seul, avec timestamp dans le JSON ; ne mélangez pas les deux formats.</p></Section>
+      <Section title="4. Événements et limites"><div className="divide-y">{EVENTS.map(([event, detail]) => <div key={event} className="grid gap-1 py-3 sm:grid-cols-[220px_minmax(0,1fr)]"><code className="break-all text-xs font-medium">{event}</code><p className="text-muted-foreground">{detail}</p></div>)}</div><p><code>external_user_id</code> est obligatoire (200 caractères max) et identique pour tous les événements d’un utilisateur. <code>visitor_id</code> et <code>step</code> : 100 caractères max. <code>vn_ref</code> ou <code>ref_code</code> sont optionnels ; <code>metadata</code> est un objet JSON. Le nouveau format n’exige pas de timestamp dans le corps.</p><p className="text-muted-foreground">Maximum : 32 000 caractères et 120 requêtes/minute/SaaS. Prévoyez un délai réseau de 5 secondes et des reprises progressives sans bloquer l’action de l’utilisateur. Privilégiez le serveur signé pour les conversions ; ne doublez pas les événements avec le suivi public navigateur.</p></Section>
+      <Section title="5. Vérifier la connexion"><ol className="list-decimal space-y-2 pl-5"><li>Dans SaaS connectés, ouvrez « Connexion », puis « Re-vérifier » pour contrôler l’installation du script.</li><li>« Envoyer un événement test » vérifie la réception signée depuis VisionNet. Il ne remplace pas un test envoyé par le serveur de votre SaaS.</li><li>Ouvrez un lien direct en navigation privée et effectuez une inscription réelle sur le SaaS. Vérifiez ensuite les visites, les événements et le canal dans Évolution.</li><li>Consultez la dernière erreur et les dates de réception dans la checklist.</li></ol></Section>
+      <Section title="Réponses et erreurs"><div className="divide-y">{ERRORS.map(([status, detail]) => <div key={status} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)]"><code className="break-words text-xs">{status}</code><p className="text-muted-foreground">{detail}</p></div>)}</div></Section>
+      <Section title="Prompt d’intégration"><Button className="h-auto whitespace-normal py-2" onClick={() => copy(prompt)}><Copy className="size-4" />Copier le prompt d’intégration</Button><Code>{prompt}</Code></Section>
+    </div>
+  </>;
 }
