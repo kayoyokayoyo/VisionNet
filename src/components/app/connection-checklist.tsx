@@ -23,7 +23,7 @@ function Item({ state, title, detail }: { state: "ok" | "todo" | "error"; title:
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 py-2.5">
       <Icon className={`mt-0.5 size-4 shrink-0 ${color}`} />
-      <div className="min-w-0"><div className="text-sm font-medium">{title}</div>{detail ? <div className="text-xs text-muted-foreground">{detail}</div> : null}</div>
+      <div className="min-w-0"><div className="text-sm font-medium">{title}</div>{detail ? <div className="break-words text-xs text-muted-foreground">{detail}</div> : null}</div>
     </li>
   );
 }
@@ -47,7 +47,7 @@ export function ConnectionChecklist({ saas, onClose }: { saas: ConnectionSaas | 
 
   return (
     <Dialog open={!!saas} onOpenChange={(o) => { if (!o) { verify.reset(); test.reset(); onClose(); } }}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[85dvh] max-w-lg overflow-y-auto">
         <DialogHeader><DialogTitle>Connexion de {saas?.name}</DialogTitle></DialogHeader>
         {saas ? (
           <div className="space-y-4">

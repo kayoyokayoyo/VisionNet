@@ -36,7 +36,7 @@ function Page() {
   return (
     <>
       <PageHeader title="Intégrations" />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] [&>*]:min-w-0">
         <TelegramCard />
         <div className="grid content-start gap-4">
           {[{ icon: Mail, name: "Email" }, { icon: MessageCircle, name: "WhatsApp" }, { icon: Webhook, name: "Webhook sortant" }].map((i) => (
@@ -72,20 +72,20 @@ function TelegramCard() {
   const status = !data?.configured ? { tone: "neutral" as const, label: "Non configuré" } : data.status === "active" ? { tone: "success" as const, label: "Actif" } : { tone: "warning" as const, label: "À lier" };
 
   return (
-    <Card className="gap-5 p-5">
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+    <Card className="min-w-0 gap-5 p-4 sm:p-5">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <div className="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary"><Send className="size-5" /></div>
         <div className="min-w-0">
           <div className="truncate font-medium">Telegram</div>
           {data?.configured && data.botUsername ? <div className="truncate text-xs text-muted-foreground">@{data.botUsername}{data.chatTitle ? ` · ${data.chatTitle}` : ""}</div> : null}
         </div>
-        <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+        <div className="col-span-2 sm:col-span-1"><StatusBadge tone={status.tone}>{status.label}</StatusBadge></div>
       </div>
 
       {isLoading ? <Skeleton className="h-24" /> : !data?.configured ? (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Label htmlFor="tg-token">Token du bot (BotFather)</Label>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
             <Input id="tg-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="123456:ABC…" />
             <Button type="submit" disabled={!token || save.isPending}>{save.isPending ? "…" : "Enregistrer"}</Button>
           </div>
@@ -108,7 +108,7 @@ function TelegramCard() {
             {data.status === "active" ? <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending}><Send className="size-4" />Envoyer un test</Button> : null}
             {data.status === "active" && !data.pending ? <Button variant="ghost" onClick={() => code.mutate()} disabled={code.isPending}>Changer de chat</Button> : null}
             <ConfirmDialog title="Déconnecter Telegram ?" description="Le token et le chat lié seront supprimés." confirmLabel="Déconnecter" destructive onConfirm={() => disc.mutate()}
-              trigger={<Button variant="ghost" className="ml-auto"><Unplug className="size-4" />Déconnecter</Button>} />
+              trigger={<Button variant="ghost" className="sm:ml-auto"><Unplug className="size-4" />Déconnecter</Button>} />
           </div>
           {data.status === "active" ? <AlertRules integrationId={data.id} /> : null}
         </>
@@ -131,8 +131,8 @@ function AlertRules({ integrationId }: { integrationId: string }) {
   });
   if (!saas?.length) return <p className="text-sm text-muted-foreground">Ajoutez un SaaS pour configurer les alertes.</p>;
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full text-sm">
+    <div className="min-w-0 overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-[480px] text-sm">
         <thead className="bg-muted/40 text-xs text-muted-foreground">
           <tr><th className="px-3 py-2 text-left font-medium">Alertes</th>{ALERT_TYPES.map((t) => <th key={t.value} className="px-2 py-2 font-medium">{t.label}</th>)}</tr>
         </thead>

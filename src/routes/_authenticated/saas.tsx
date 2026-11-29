@@ -83,12 +83,12 @@ function Page() {
       ) : !data?.length ? (
         <EmptyState icon={Boxes} title="Aucun SaaS" action={<Button variant="outline" onClick={() => setOpen(true)}><Plus className="size-4" />Ajouter un SaaS</Button>} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {data.map((s) => {
             const st = connectionStatus(s.last_event_at);
             return (
-              <Card key={s.id} className="gap-4 p-5">
-                <div className="flex items-center gap-3">
+              <Card key={s.id} className="min-w-0 gap-4 p-4 sm:p-5">
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
                   {s.logo_url ? (
                     <img src={s.logo_url} alt="" className="size-10 rounded-lg border object-cover" />
                   ) : (
@@ -98,15 +98,15 @@ function Page() {
                     <div className="truncate font-medium">{s.name}</div>
                     <a href={s.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-muted-foreground hover:underline">{s.url.replace(/^https?:\/\//, "")}</a>
                   </div>
-                  <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                  <div className="col-span-2"><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
                 </div>
                 <div className="space-y-1 text-xs text-muted-foreground">
                   <div>Clé : <code className="font-mono">{s.api_key_prefix}…</code></div>
                   <div>Dernier événement : {s.last_event_at ? formatDistanceToNow(new Date(s.last_event_at), { addSuffix: true, locale: fr }) : "—"}</div>
                 </div>
-                {s.last_error ? <div className="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">Dernière erreur : {s.last_error}</div> : null}
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => setCheckId(s.id)}><ListChecks className="size-4" />Connexion</Button>
+                {s.last_error ? <div className="break-words rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">Dernière erreur : {s.last_error}</div> : null}
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                   <Button variant="outline" size="sm" className="col-span-2" onClick={() => setCheckId(s.id)}><ListChecks className="size-4" />Connexion</Button>
                   <ConfirmDialog
                     title="Régénérer les clés ?"
                     description="L'ancienne clé API et l'ancien secret cesseront immédiatement de fonctionner."
