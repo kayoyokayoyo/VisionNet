@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { subDays } from "date-fns";
@@ -58,12 +58,14 @@ function Page() {
 
   if (!q.isLoading && !d?.saas.length) return (<><PageHeader title="Analytique" /><EmptyState icon={BarChart3} title="Ajoutez d'abord un SaaS" /></>);
 
-  const saasLinks = d?.links.filter((l) => l.saas_id === saasId) ?? [];
-  const steps = d && saasId ? funnel(saasId, d.links, d.clicks, d.events) : [];
-  const block = d && saasId ? blockingStep(saasId, d.events) : null;
-  const channels = d ? channelStats(saasLinks, d.clicks.filter((c) => c.saas_id === saasId), d.events.filter((e) => e.saas_id === saasId)) : [];
-  const flow = d && saasId ? sankey(d.links, d.clicks, d.events, channelLabel, saasId, groupBy) : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 };
-  const trend = d ? dailySeries(from, to, d.clicks.filter((c) => c.saas_id === saasId), d.events.filter((e) => e.saas_id === saasId)) : [];
+  const clicks = Array.isArray(d?.clicks) ? d.clicks : [];
+  const events = Array.isArray(d?.events) ? d.events : [];
+  const saasLinks = Array.isArray(d?.links) ? d.links.filter((l) => l.saas_id === saasId) : [];
+  const steps = d && saasId ? funnel(saasId, Array.isArray(d.links) ? d.links : [], clicks, events) : [];
+  const block = d && saasId ? blockingStep(saasId, events) : null;
+  const channels = d ? channelStats(saasLinks, clicks.filter((c) => c.saas_id === saasId), events.filter((e) => e.saas_id === saasId)) : [];
+  const flow = d && saasId ? sankey(Array.isArray(d.links) ? d.links : [], clicks, events, channelLabel, saasId, groupBy) : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 };
+  const trend = d ? dailySeries(from, to, clicks.filter((c) => c.saas_id === saasId), events.filter((e) => e.saas_id === saasId)) : [];
   const loading = q.isLoading;
 
   return (
