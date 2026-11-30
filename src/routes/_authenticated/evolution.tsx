@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { subDays, format, formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
@@ -16,15 +15,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { LiveIndicator } from "@/components/app/live-indicator";
+import { useLiveAnalytics } from "@/hooks/use-live-analytics";
 import { userJourneys, type Journey } from "@/lib/analytics";
-import { loadAnalytics } from "@/lib/analytics-data";
 import { channelLabel } from "@/lib/channels";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/evolution")({
-  validateSearch: (s: Record<string, unknown>) => ({
-    blockingStep: typeof s.blockingStep === "string" ? s.blockingStep : undefined,
-  }),
+  validateSearch: (s: Record<string, unknown>): { blockingStep?: string } =>
+    typeof s["blockingStep"] === "string" ? { blockingStep: s["blockingStep"] } : {},
   head: () => ({
     meta: [
       { title: "Évolution · VisionNet" },
@@ -120,10 +119,7 @@ function Page() {
   const isMobile = useIsMobile();
   const from = range.from ?? subDays(new Date(), 89);
   const to = range.to ?? from;
-  const q = useQuery({
-    queryKey: ["analytics", from.toDateString(), to.toDateString()],
-    queryFn: () => loadAnalytics(from, to),
-  });
+  const q = useLiveAnalytics(from, to);
   const d = q.data;
   const saasName = useMemo(() => new Map(d?.saas.map((s) => [s.id, s.name])), [d]);
   const journeys = useMemo(() => (d ? userJourneys(d.links, d.events) : []), [d]);
@@ -200,6 +196,14 @@ function Page() {
                 Supprimer le filtre
               </Button>
             )}
+            <LiveIndicator
+              live={q.live}
+              onToggle={q.toggleLive}
+              isFetching={q.isFetching}
+              dataUpdatedAt={q.dataUpdatedAt}
+              realtimeConnected={q.realtimeConnected}
+              onRefresh={() => q.refetch()}
+            />
             <DateRangePicker value={range} onChange={setRange} />
           </div>
         }

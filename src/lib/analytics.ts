@@ -193,7 +193,7 @@ export function sankey(
     if (i === undefined) {
       i = nodes.length;
       ni.set(key, i);
-      nodes.push({ name, col, kind });
+      nodes.push(kind ? { name, col, kind } : { name, col });
     }
     return i;
   };

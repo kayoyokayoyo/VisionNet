@@ -101,7 +101,7 @@ export async function ensureValidAdminSession(): Promise<
     user: {
       id: user.id,
       email: user.email ?? "",
-      mustChangePassword: !!user.user_metadata?.must_change_password,
+      mustChangePassword: !!user.user_metadata?.["must_change_password"],
     },
     isAdmin,
   };

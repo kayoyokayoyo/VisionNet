@@ -556,7 +556,7 @@ export function FlowMap({ data }: { data: FlowData }) {
             <div className="flex items-center gap-2">
               <span
                 className="size-2.5 rounded-full"
-                style={{ backgroundColor: KIND_HEX.source }}
+                style={{ backgroundColor: KIND_HEX["source"] }}
               />
               <span className="text-sm font-semibold">
                 Parcours détaillé — {selectedSummary.name}

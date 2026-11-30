@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { subDays, format, formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
@@ -24,8 +23,9 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { LiveIndicator } from "@/components/app/live-indicator";
+import { useLiveAnalytics } from "@/hooks/use-live-analytics";
 import { channelStats, dailySeries, kpis } from "@/lib/analytics";
-import { loadAnalytics } from "@/lib/analytics-data";
 import { channelLabel } from "@/lib/channels";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -69,10 +69,7 @@ function Page() {
   const from = range.from ?? subDays(new Date(), 29);
   const to = range.to ?? from;
 
-  const q = useQuery({
-    queryKey: ["analytics", from.toDateString(), to.toDateString()],
-    queryFn: () => loadAnalytics(from, to),
-  });
+  const q = useLiveAnalytics(from, to);
   const d = q.data;
   const loading = q.isLoading;
 
@@ -114,6 +111,14 @@ function Page() {
                 </SelectContent>
               </Select>
             )}
+            <LiveIndicator
+              live={q.live}
+              onToggle={q.toggleLive}
+              isFetching={q.isFetching}
+              dataUpdatedAt={q.dataUpdatedAt}
+              realtimeConnected={q.realtimeConnected}
+              onRefresh={() => q.refetch()}
+            />
             <DateRangePicker value={range} onChange={setRange} />
           </div>
         }

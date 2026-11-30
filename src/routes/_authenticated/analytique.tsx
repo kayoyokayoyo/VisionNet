@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { subDays } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -18,8 +17,9 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { LiveIndicator } from "@/components/app/live-indicator";
+import { useLiveAnalytics } from "@/hooks/use-live-analytics";
 import { blockingBreakdown, channelStats, dailySeries, funnel, sankey } from "@/lib/analytics";
-import { loadAnalytics } from "@/lib/analytics-data";
 import { channelLabel, conversionRate } from "@/lib/channels";
 
 export const Route = createFileRoute("/_authenticated/analytique")({
@@ -52,7 +52,7 @@ function Page() {
   const [saasId, setSaasId] = useState("");
   const [groupBy, setGroupBy] = useState<"channel" | "link">("channel");
   const from = range.from ?? subDays(new Date(), 29); const to = range.to ?? from;
-  const q = useQuery({ queryKey: ["analytics", from.toDateString(), to.toDateString()], queryFn: () => loadAnalytics(from, to) });
+  const q = useLiveAnalytics(from, to);
   const d = q.data;
   useEffect(() => { if (!saasId && d?.saas[0]) setSaasId(d.saas[0].id); }, [d, saasId]);
 
@@ -71,7 +71,22 @@ function Page() {
 
   return (
     <>
-      <PageHeader title="Analytique" actions={<DateRangePicker value={range} onChange={setRange} />} />
+      <PageHeader
+        title="Analytique"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <LiveIndicator
+              live={q.live}
+              onToggle={q.toggleLive}
+              isFetching={q.isFetching}
+              dataUpdatedAt={q.dataUpdatedAt}
+              realtimeConnected={q.realtimeConnected}
+              onRefresh={() => q.refetch()}
+            />
+            <DateRangePicker value={range} onChange={setRange} />
+          </div>
+        }
+      />
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:max-w-xs">
         <Select value={saasId} onValueChange={setSaasId}>
