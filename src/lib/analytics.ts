@@ -16,7 +16,7 @@ export function kpis(clicks: ClickRow[], events: EventRow[]) {
   const signups = uniq(events, "signup");
   const activations = new Set(events.filter((e) => e.event_type === "onboarding_step" || e.event_type === "activation").map((e) => `${e.saas_id}:${e.external_user_id}`)).size;
   const subscriptions = uniq(events, "subscription_activated");
-  return { clicks: c, signups, activations, subscriptions, conversion: c > 0 ? Math.round((subscriptions / c) * 1000) / 10 : 0 };
+  return { clicks: c, signups, activations, subscriptions, conversion: c > 0 ? Math.min(100, Math.round((subscriptions / c) * 1000) / 10) : 0 };
 }
 
 export function dailySeries(from: Date, to: Date, clicks: ClickRow[], events: EventRow[]) {
@@ -86,24 +86,154 @@ export function blockingStep(saasId: string, events: EventRow[]) {
   return best;
 }
 
-/** Flow source channel → SaaS → furthest stage reached, per attributed user. */
-export function sankey(links: LinkMeta[], saasNames: Map<string, string>, events: EventRow[], channelLabel: (c: string) => string, saasId?: string) {
-  const users = userJourneys(links, events).filter((u) => !saasId || u.saasId === saasId);
-  const stageNames = ["", "Inscription", "Onboarding", "Abonné"];
-  const nodes: { name: string }[] = []; const ni = new Map<string, number>();
-  const node = (key: string, name: string) => { let i = ni.get(key); if (i === undefined) { i = nodes.length; ni.set(key, i); nodes.push({ name }); } return i; };
-  const lk = new Map<string, number>();
-  const add = (s: number, t: number) => lk.set(`${s}>${t}`, (lk.get(`${s}>${t}`) ?? 0) + 1);
-  for (const u of users) {
-    if (u.stage === 0) continue;
-    const channel = u.channel ?? "unknown";
-    const a = node(`c:${channel}`, channelLabel(channel));
-    const b = node(`s:${u.saasId}`, saasNames.get(u.saasId) ?? "SaaS");
-    const c = node(`t:${u.stage}`, stageNames[u.stage] ?? "Inscription");
-    add(a, b); add(b, c);
+export type FlowNode = { name: string; col: number; kind?: "source" | "visit" | "signup" | "active" | "paid" | "cancelled" | "dropoff" };
+export type FlowLink = { source: number; target: number; value: number };
+export type FlowData = { nodes: FlowNode[]; links: FlowLink[]; totalVisits: number; totalUsers: number };
+
+/** Multi-stage journey cartography: Source (channel or link) → Acquisition → Activation → Conversion. */
+export function sankey(
+  links: LinkMeta[],
+  clicks: ClickRow[],
+  events: EventRow[],
+  channelLabel: (c: string) => string,
+  saasId: string,
+  groupBy: "channel" | "link" = "channel",
+): FlowData {
+  const saasLinks = links.filter((l) => l.saas_id === saasId);
+  const linkById = new Map(saasLinks.map((l) => [l.id, l]));
+  const saasClicks = clicks.filter((c) => (c.saas_id ? c.saas_id === saasId : !!c.link_id && linkById.has(c.link_id)));
+  const saasEvents = events.filter((e) => e.saas_id === saasId);
+
+  const sourceInfo = (linkId: string | null) => {
+    const l = linkId ? linkById.get(linkId) : undefined;
+    if (groupBy === "link") {
+      if (!l) return { key: "sys", name: "Système" };
+      const isSys = l.channel === "unknown" || l.channel === "invalid";
+      return { key: `l:${l.id}`, name: isSys ? "Système" : l.name };
+    }
+    const ch = l?.channel ?? "unknown";
+    return { key: `c:${ch}`, name: channelLabel(ch) };
+  };
+
+  // Count visits per source
+  const visitsBySrc = new Map<string, { name: string; count: number }>();
+  for (const c of saasClicks) {
+    const s = sourceInfo(c.link_id);
+    const cur = visitsBySrc.get(s.key) ?? { name: s.name, count: 0 };
+    cur.count++;
+    visitsBySrc.set(s.key, cur);
   }
-  const linksOut = [...lk.entries()].map(([k, value]) => { const [s = 0, t = 0] = k.split(">").map(Number); return { source: s, target: t, value }; });
-  return { nodes, links: linksOut };
+
+  // Group events per user for this SaaS, keeping earliest non-system source
+  type UserFlow = { srcKey: string; srcName: string; stage: JourneyStage; cancelled: boolean };
+  const users = new Map<string, UserFlow>();
+  for (const e of [...saasEvents].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const s = sourceInfo(e.link_id);
+    let u = users.get(e.external_user_id);
+    if (!u) {
+      u = { srcKey: s.key, srcName: s.name, stage: 0, cancelled: false };
+      users.set(e.external_user_id, u);
+    }
+    if (u.srcKey === "c:unknown" || u.srcKey === "sys" || u.srcName === "Système") {
+      if (s.name !== "Système") {
+        u.srcKey = s.key;
+        u.srcName = s.name;
+      }
+    }
+    const st: JourneyStage =
+      e.event_type === "subscription_activated" ? 3 : e.event_type === "onboarding_step" || e.event_type === "activation" ? 2 : e.event_type === "signup" ? 1 : 0;
+    if (st > u.stage) u.stage = st;
+  }
+  for (const [uid, u] of users) {
+    const evs = saasEvents.filter((e) => e.external_user_id === uid);
+    const lastSub = evs.filter((e) => e.event_type === "subscription_activated").at(-1)?.created_at ?? "";
+    const lastCancel = evs.filter((e) => e.event_type === "subscription_cancelled").at(-1)?.created_at ?? "";
+    u.cancelled = !!lastCancel && lastCancel >= lastSub;
+  }
+
+  const nodes: FlowNode[] = [];
+  const ni = new Map<string, number>();
+  const node = (key: string, name: string, col: number, kind: FlowNode["kind"]) => {
+    let i = ni.get(key);
+    if (i === undefined) {
+      i = nodes.length;
+      ni.set(key, i);
+      nodes.push({ name, col, kind });
+    }
+    return i;
+  };
+  const lk = new Map<string, number>();
+  const add = (s: number, t: number, v = 1) => {
+    if (v <= 0) return;
+    lk.set(`${s}>${t}`, (lk.get(`${s}>${t}`) ?? 0) + v);
+  };
+
+  // Aggregate users per source
+  const usersBySrc = new Map<string, UserFlow[]>();
+  for (const u of users.values()) {
+    if (u.stage === 0) continue;
+    const arr = usersBySrc.get(u.srcKey) ?? [];
+    arr.push(u);
+    usersBySrc.set(u.srcKey, arr);
+  }
+
+  const allSrcKeys = new Set([...visitsBySrc.keys(), ...usersBySrc.keys()]);
+  let trackedUsers = 0;
+
+  for (const srcKey of allSrcKeys) {
+    const vInfo = visitsBySrc.get(srcKey);
+    const uList = usersBySrc.get(srcKey) ?? [];
+    const srcName = uList[0]?.srcName ?? vInfo?.name ?? "Système";
+    const sIdx = node(`src:${srcKey}`, srcName, 0, "source");
+
+    const visits = vInfo?.count ?? 0;
+    const engaged = uList.length;
+    trackedUsers += engaged;
+    const visitOnly = Math.max(0, visits - engaged);
+    if (visitOnly > 0) {
+      const voIdx = node("acq:visit_only", "Visite sans inscription", 1, "dropoff");
+      add(sIdx, voIdx, visitOnly);
+    }
+
+    if (engaged > 0) {
+      const acqIdx = node("acq:signup", "Compte créé", 1, "signup");
+      add(sIdx, acqIdx, engaged);
+
+      const stoppedAtSignup = uList.filter((u) => u.stage === 1).length;
+      const activated = uList.filter((u) => u.stage >= 2);
+      if (stoppedAtSignup > 0) {
+        const stopIdx = node("act:stopped", "Arrêt après inscription", 2, "dropoff");
+        add(acqIdx, stopIdx, stoppedAtSignup);
+      }
+      if (activated.length > 0) {
+        const actIdx = node("act:active", "Onboarding / Activé", 2, "active");
+        add(acqIdx, actIdx, activated.length);
+
+        const notPaid = activated.filter((u) => u.stage === 2).length;
+        const paidActive = activated.filter((u) => u.stage === 3 && !u.cancelled).length;
+        const paidCancelled = activated.filter((u) => u.stage === 3 && u.cancelled).length;
+        if (notPaid > 0) {
+          const npIdx = node("conv:free", "Non abonné", 3, "dropoff");
+          add(actIdx, npIdx, notPaid);
+        }
+        if (paidActive > 0) {
+          const pIdx = node("conv:paid", "Abonné actif", 3, "paid");
+          add(actIdx, pIdx, paidActive);
+        }
+        if (paidCancelled > 0) {
+          const cIdx = node("conv:cancelled", "Abonnement annulé", 3, "cancelled");
+          add(actIdx, cIdx, paidCancelled);
+        }
+      }
+    }
+  }
+
+  const linksOut: FlowLink[] = [...lk.entries()].map(([k, value]) => {
+    const [s = 0, t = 0] = k.split(">").map(Number);
+    return { source: s, target: t, value };
+  });
+
+  return { nodes, links: linksOut, totalVisits: saasClicks.length, totalUsers: trackedUsers };
 }
 
 export type JourneyStage = 0 | 1 | 2 | 3;

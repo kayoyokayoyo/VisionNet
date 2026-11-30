@@ -5,9 +5,11 @@ const ev = (u: string, t: string, step = "", link: string | null = "l1"): EventR
   ({ saas_id: "s1", link_id: link, event_type: t, external_user_id: u, step, created_at: new Date().toISOString() });
 
 describe("analytics", () => {
-  it("conversion = subscriptions / clicks", () => {
+  it("conversion = subscriptions / clicks, capped at 100%", () => {
     const k = kpis([{ link_id: "l1", created_at: "" }, { link_id: "l1", created_at: "" }], [ev("a", "signup"), ev("a", "subscription_activated")]);
     expect(k).toMatchObject({ clicks: 2, signups: 1, subscriptions: 1, conversion: 50 });
+    const capped = kpis([{ link_id: "l1", created_at: "" }], [ev("a", "subscription_activated"), ev("b", "subscription_activated"), ev("c", "subscription_activated")]);
+    expect(capped.conversion).toBe(100);
   });
   it("funnel goes clicks → signups → steps → paid", () => {
     const f = funnel("s1", [{ id: "l1", saas_id: "s1", channel: "facebook", name: "x" }], [{ link_id: "l1", created_at: "" }],

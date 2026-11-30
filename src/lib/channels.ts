@@ -27,5 +27,5 @@ export function generateCode(len = 7) {
 
 export function conversionRate(signups: number, clicks: number) {
   if (clicks <= 0) return 0;
-  return Math.round((signups / clicks) * 1000) / 10;
+  return Math.min(100, Math.round((signups / clicks) * 1000) / 10);
 }

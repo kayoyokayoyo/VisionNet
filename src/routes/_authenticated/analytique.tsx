@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { subDays } from "date-fns";
@@ -50,6 +50,7 @@ const trendConfig = {
 function Page() {
   const [range, setRange] = useState<DateRange>({ from: subDays(new Date(), 29), to: new Date() });
   const [saasId, setSaasId] = useState("");
+  const [groupBy, setGroupBy] = useState<"channel" | "link">("channel");
   const from = range.from ?? subDays(new Date(), 29); const to = range.to ?? from;
   const q = useQuery({ queryKey: ["analytics", from.toDateString(), to.toDateString()], queryFn: () => loadAnalytics(from, to) });
   const d = q.data;
@@ -61,7 +62,7 @@ function Page() {
   const steps = d && saasId ? funnel(saasId, d.links, d.clicks, d.events) : [];
   const block = d && saasId ? blockingStep(saasId, d.events) : null;
   const channels = d ? channelStats(saasLinks, d.clicks.filter((c) => c.saas_id === saasId), d.events.filter((e) => e.saas_id === saasId)) : [];
-  const flow = d ? sankey(d.links, new Map(d.saas.map((s) => [s.id, s.name])), d.events, channelLabel, saasId) : { nodes: [], links: [] };
+  const flow = d && saasId ? sankey(d.links, d.clicks, d.events, channelLabel, saasId, groupBy) : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 };
   const trend = d ? dailySeries(from, to, d.clicks.filter((c) => c.saas_id === saasId), d.events.filter((e) => e.saas_id === saasId)) : [];
   const loading = q.isLoading;
 
@@ -144,7 +145,21 @@ function Page() {
       </Card>
 
       <Card className="mt-4 gap-0 p-5 sm:p-6">
-        <h2 className="mb-4 text-sm font-medium">Cartographie source → SaaS → étape</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-medium">Cartographie du parcours utilisateur</h2>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Grouper par</span>
+            <Select value={groupBy} onValueChange={(v) => setGroupBy(v as "channel" | "link")}>
+              <SelectTrigger className="h-7 w-[120px] text-xs" aria-label="Grouper par">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="channel">Canal</SelectItem>
+                <SelectItem value="link">Lien affilié</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
         {loading ? <Skeleton className="h-72 w-full" /> : !flow.links.length ? <EmptyState title="Aucun parcours attribué" /> : (
           <FlowMap data={flow} />
         )}

@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-auth";
 import { PageHeader } from "@/components/app/page-header";
+import { StatusBadge } from "@/components/app/status-badge";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,13 +42,15 @@ function Page() {
   const [name, setName] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState<"" | "name" | "pw">("");
 
   const profile = useQuery({
     queryKey: ["profile", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data } = await supabase.from("profiles").select("display_name, email").eq("id", user!.id).maybeSingle();
+      const { data, error } = await supabase.from("profiles").select("display_name, email, created_at").eq("id", user!.id).maybeSingle();
+      if (error) throw error;
       return data;
     },
   });
@@ -59,7 +62,7 @@ function Page() {
       return data;
     },
   });
-  useEffect(() => { if (profile.data?.display_name) setName(profile.data.display_name); }, [profile.data]);
+  useEffect(() => { setName(profile.data?.display_name ?? ""); }, [profile.data]);
 
   const log = (action: string) => supabase.from("audit_logs").insert({ user_id: user!.id, action, details: {} });
 
@@ -68,14 +71,16 @@ function Page() {
     const v = name.trim().slice(0, 80);
     if (!user) return;
     setBusy("name");
-    const { error } = await supabase.from("profiles").upsert({ id: user.id, email: user.email ?? null, display_name: v || null });
+    const { error } = await supabase.from("profiles").update({ display_name: v || null }).eq("id", user.id);
     setBusy("");
-    if (error) { toast.error("Enregistrement impossible"); return; }
+    if (error) { toast.error(error.message || "Enregistrement impossible"); return; }
     await log("profile.update");
     toast.success("Profil enregistré");
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["audit_logs"] });
   };
+
+  const nameUnchanged = (profile.data?.display_name ?? "") === name.trim();
 
   const savePw = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,31 +106,53 @@ function Page() {
       <PageHeader title="Paramètres" />
       <div className="grid max-w-3xl gap-6">
         <Card>
-          <CardHeader><CardTitle>Profil</CardTitle><CardDescription>{user?.email}</CardDescription></CardHeader>
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle>Profil</CardTitle>
+              <CardDescription className="mt-1">{user?.email}</CardDescription>
+            </div>
+            <StatusBadge tone="primary" dot={false}>Admin</StatusBadge>
+          </CardHeader>
           <CardContent>
             <form onSubmit={saveName} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
               <div className="space-y-1.5">
                 <Label htmlFor="display_name">Nom affiché</Label>
-                <Input id="display_name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+                <Input id="display_name" value={name} maxLength={80} placeholder="Votre nom" onChange={(e) => setName(e.target.value)} />
               </div>
-              <Button type="submit" disabled={busy === "name"}>{busy === "name" ? <Loader2 className="size-4 animate-spin" /> : null}Enregistrer</Button>
+              <Button type="submit" disabled={busy === "name" || nameUnchanged}>
+                {busy === "name" ? <Loader2 className="size-4 animate-spin" /> : null}
+                Enregistrer
+              </Button>
             </form>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Mot de passe</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>Mot de passe</CardTitle>
+            <CardDescription>8 caractères minimum.</CardDescription>
+          </CardHeader>
           <CardContent>
             <form onSubmit={savePw} className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="pw">Nouveau mot de passe</Label>
-                <Input id="pw" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+                <div className="relative">
+                  <Input id="pw" type={showPw ? "text" : "password"} autoComplete="new-password" className="pr-9" value={pw} onChange={(e) => setPw(e.target.value)} />
+                  <Button type="button" variant="ghost" size="icon" className="absolute top-0 right-0 h-full px-2.5" aria-label={showPw ? "Masquer" : "Afficher"} onClick={() => setShowPw((v) => !v)}>
+                    {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                </div>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="pw2">Confirmer</Label>
-                <Input id="pw2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+                <Input id="pw2" type={showPw ? "text" : "password"} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
               </div>
-              <div className="sm:col-span-2"><Button type="submit" disabled={busy === "pw"}>{busy === "pw" ? <Loader2 className="size-4 animate-spin" /> : null}Changer le mot de passe</Button></div>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={busy === "pw" || !pw || !pw2}>
+                  {busy === "pw" ? <Loader2 className="size-4 animate-spin" /> : null}
+                  Changer le mot de passe
+                </Button>
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -134,7 +161,10 @@ function Page() {
           <CardHeader><CardTitle>Apparence et session</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 text-sm">Thème clair / sombre <ThemeToggle /></div>
-            <Button variant="outline" className="ml-auto" onClick={signOut}>Se déconnecter</Button>
+            <Button variant="outline" className="ml-auto" onClick={signOut}>
+              <LogOut className="size-4" />
+              Se déconnecter
+            </Button>
           </CardContent>
         </Card>
 

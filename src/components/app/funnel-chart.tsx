@@ -6,7 +6,7 @@ export function FunnelChart({ steps }: { steps: FunnelStep[] }) {
     <div className="space-y-3">
       {steps.map((s, i) => {
         const prev = i > 0 ? steps[i - 1]?.value ?? 0 : 0;
-        const rate = i > 0 && prev > 0 ? (s.value / prev) * 100 : null;
+        const rate = i > 0 && prev > 0 ? Math.min(100, Math.max(0, (s.value / prev) * 100)) : null;
         return (
           <div key={s.label} className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-3 text-sm">
