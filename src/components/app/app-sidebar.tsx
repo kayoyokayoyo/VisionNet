@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, BookOpen, Boxes, LayoutDashboard, Link2, Plug, Settings, TrendingUp } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Boxes, LayoutDashboard, Link2, Plug, Settings, TrendingUp } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator, useSidebar,
@@ -13,6 +13,7 @@ const groups = [
   { label: "Analytique", items: [
     { to: "/analytique", label: "Analytique", icon: BarChart3 },
     { to: "/evolution", label: "Évolution", icon: TrendingUp },
+    { to: "/evenements", label: "Événements", icon: Activity },
   ] },
   { label: "Gestion", items: [
     { to: "/saas", label: "SaaS", icon: Boxes },

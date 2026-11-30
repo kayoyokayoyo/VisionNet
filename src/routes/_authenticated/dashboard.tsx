@@ -1,18 +1,28 @@
-import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { subDays, format } from "date-fns";
+import { subDays, format, formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { MousePointerClick, UserPlus, Zap, CreditCard, Percent, LayoutDashboard } from "lucide-react";
+import {
+  ArrowRight,
+  CreditCard,
+  LayoutDashboard,
+  MousePointerClick,
+  Percent,
+  UserPlus,
+  Zap,
+} from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
 import { EmptyState } from "@/components/app/empty-state";
 import { DateRangePicker } from "@/components/app/date-range-picker";
 import { StatusBadge } from "@/components/app/status-badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { channelStats, dailySeries, kpis } from "@/lib/analytics";
 import { loadAnalytics } from "@/lib/analytics-data";
@@ -39,27 +49,76 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 const EVENT_LABEL: Record<string, string> = {
-  signup: "Inscription", onboarding_step: "Étape", activation: "Activation", subscription_activated: "Abonnement", subscription_cancelled: "Annulation",
+  signup: "Inscription",
+  onboarding_step: "Étape",
+  activation: "Activation",
+  subscription_activated: "Abonnement",
+  subscription_cancelled: "Annulation",
 };
 const EVENT_TONE: Record<string, "primary" | "success" | "warning" | "danger" | "neutral"> = {
-  signup: "primary", onboarding_step: "neutral", activation: "neutral", subscription_activated: "success", subscription_cancelled: "danger",
+  signup: "primary",
+  onboarding_step: "neutral",
+  activation: "success",
+  subscription_activated: "success",
+  subscription_cancelled: "danger",
 };
 
 function Page() {
   const [range, setRange] = useState<DateRange>({ from: subDays(new Date(), 29), to: new Date() });
-  const from = range.from ?? subDays(new Date(), 29); const to = range.to ?? from;
-  const q = useQuery({ queryKey: ["analytics", from.toDateString(), to.toDateString()], queryFn: () => loadAnalytics(from, to) });
+  const [saasId, setSaasId] = useState("all");
+  const from = range.from ?? subDays(new Date(), 29);
+  const to = range.to ?? from;
+
+  const q = useQuery({
+    queryKey: ["analytics", from.toDateString(), to.toDateString()],
+    queryFn: () => loadAnalytics(from, to),
+  });
   const d = q.data;
-  const k = d ? kpis(d.clicks, d.events) : null;
-  const series = d ? dailySeries(from, to, d.clicks, d.events) : [];
-  const sources = d ? channelStats(d.links, d.clicks, d.events).slice(0, 5) : [];
-  const saasName = new Map(d?.saas.map((s) => [s.id, s.name]));
-  const recent = d ? [...d.events].reverse().slice(0, 8) : [];
   const loading = q.isLoading;
+
+  const scopedLinks = useMemo(
+    () => (d ? (saasId === "all" ? d.links : d.links.filter((l) => l.saas_id === saasId)) : []),
+    [d, saasId],
+  );
+  const scopedClicks = useMemo(
+    () => (d ? (saasId === "all" ? d.clicks : d.clicks.filter((c) => c.saas_id === saasId)) : []),
+    [d, saasId],
+  );
+  const scopedEvents = useMemo(
+    () => (d ? (saasId === "all" ? d.events : d.events.filter((e) => e.saas_id === saasId)) : []),
+    [d, saasId],
+  );
+
+  const k = d ? kpis(scopedClicks, scopedEvents) : null;
+  const series = d ? dailySeries(from, to, scopedClicks, scopedEvents) : [];
+  const sources = d ? channelStats(scopedLinks, scopedClicks, scopedEvents).slice(0, 5) : [];
+  const saasName = useMemo(() => new Map(d?.saas.map((s) => [s.id, s.name])), [d]);
+  const recent = useMemo(() => [...scopedEvents].reverse().slice(0, 6), [scopedEvents]);
 
   return (
     <>
-      <PageHeader title="Tableau de bord" actions={<DateRangePicker value={range} onChange={setRange} />} />
+      <PageHeader
+        title="Tableau de bord"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {d && d.saas.length > 1 && (
+              <Select value={saasId} onValueChange={setSaasId}>
+                <SelectTrigger className="w-[170px]" aria-label="Filtrer par SaaS">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les SaaS</SelectItem>
+                  {d.saas.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <DateRangePicker value={range} onChange={setRange} />
+          </div>
+        }
+      />
+
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         <StatCard label="Visites" value={k?.clicks.toLocaleString("fr-FR") ?? 0} icon={MousePointerClick} loading={loading} />
         <StatCard label="Inscriptions" value={k?.signups.toLocaleString("fr-FR") ?? 0} icon={UserPlus} loading={loading} />
@@ -68,17 +127,43 @@ function Page() {
         <StatCard label="Conversion" value={`${k?.conversion ?? 0}%`} icon={Percent} loading={loading} />
       </div>
 
-      <Card className="mt-4 gap-0 p-5">
-        <h2 className="mb-4 text-sm font-medium">Évolution</h2>
-        {loading ? <Skeleton className="h-64 w-full" /> : (
+      <Card className="mt-4 gap-0 p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-medium">Évolution sur la période</h2>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+            {(["clics", "inscriptions", "abonnements"] as const).map((key) => (
+              <span key={key} className="flex items-center gap-1.5">
+                <span className="size-2 rounded-full" style={{ backgroundColor: chartConfig[key].color }} />
+                {chartConfig[key].label}
+              </span>
+            ))}
+          </div>
+        </div>
+        {loading ? (
+          <Skeleton className="h-64 w-full" />
+        ) : (
           <ChartContainer config={chartConfig} className="h-64 w-full">
             <AreaChart data={series} margin={{ left: -20, right: 8 }}>
               <CartesianGrid vertical={false} />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tickFormatter={(v: string) => format(new Date(v), "d MMM", { locale: fr })} />
+              <XAxis
+                dataKey="date"
+                tickLine={false}
+                axisLine={false}
+                minTickGap={24}
+                tickFormatter={(v: string) => format(new Date(v), "d MMM", { locale: fr })}
+              />
               <YAxis tickLine={false} axisLine={false} allowDecimals={false} />
               <ChartTooltip content={<ChartTooltipContent />} />
               {(["clics", "inscriptions", "abonnements"] as const).map((key) => (
-                <Area key={key} dataKey={key} type="monotone" stroke={`var(--color-${key})`} fill={`var(--color-${key})`} fillOpacity={0.12} strokeWidth={2} />
+                <Area
+                  key={key}
+                  dataKey={key}
+                  type="monotone"
+                  stroke={`var(--color-${key})`}
+                  fill={`var(--color-${key})`}
+                  fillOpacity={0.12}
+                  strokeWidth={2}
+                />
               ))}
             </AreaChart>
           </ChartContainer>
@@ -86,30 +171,70 @@ function Page() {
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card className="gap-0 p-5">
-          <h2 className="mb-4 text-sm font-medium">Top sources</h2>
-          {loading ? <Skeleton className="h-40 w-full" /> : !sources.length ? <EmptyState icon={LayoutDashboard} title="Aucune donnée" /> : (
-            <ul className="divide-y text-sm">
+        <Card className="gap-0 p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-medium">Top sources</h2>
+            <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground">
+              <Link to="/analytique">
+                Analytique <ArrowRight />
+              </Link>
+            </Button>
+          </div>
+          {loading ? (
+            <Skeleton className="h-44 w-full" />
+          ) : !sources.length ? (
+            <EmptyState icon={LayoutDashboard} title="Aucune donnée" />
+          ) : (
+            <ul className="space-y-3.5 text-sm">
               {sources.map((s) => (
-                <li key={s.channel} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2.5">
-                  <span className="truncate">{channelLabel(s.channel)}</span>
-                  <span className="tabular-nums text-muted-foreground">{s.share}% · {s.clicks} visites · {s.signups} inscr. · {s.subscriptions} abo.</span>
+                <li key={s.channel} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate font-medium">{channelLabel(s.channel)}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      <strong className="text-foreground">{s.share}%</strong> · {s.clicks} vis. · {s.signups} inscr. · {s.subscriptions} abo.
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all"
+                      style={{ width: `${Math.min(100, s.share)}%` }}
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
           )}
         </Card>
-        <Card className="gap-0 p-5">
-          <h2 className="mb-4 text-sm font-medium">Derniers événements</h2>
-          {loading ? <Skeleton className="h-40 w-full" /> : !recent.length ? <EmptyState title="Aucun événement" /> : (
+
+        <Card className="gap-0 p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-medium">Derniers événements</h2>
+            <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground">
+              <Link to="/evenements">
+                Voir plus <ArrowRight />
+              </Link>
+            </Button>
+          </div>
+          {loading ? (
+            <Skeleton className="h-44 w-full" />
+          ) : !recent.length ? (
+            <EmptyState title="Aucun événement" />
+          ) : (
             <ul className="divide-y text-sm">
               {recent.map((e, i) => (
                 <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5">
                   <div className="min-w-0">
-                    <div className="truncate font-medium">{saasName.get(e.saas_id) ?? "SaaS"}{e.step ? <span className="font-normal text-muted-foreground"> · {e.step}</span> : null}</div>
-                    <div className="text-xs text-muted-foreground">{format(new Date(e.created_at), "d MMM HH:mm", { locale: fr })}</div>
+                    <div className="truncate font-medium">
+                      {saasName.get(e.saas_id) ?? "SaaS"}
+                      {e.step ? <span className="font-normal text-muted-foreground"> · {e.step}</span> : null}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {e.external_user_id} · {formatDistanceToNow(new Date(e.created_at), { locale: fr, addSuffix: true })}
+                    </div>
                   </div>
-                  <StatusBadge tone={EVENT_TONE[e.event_type] ?? "neutral"}>{EVENT_LABEL[e.event_type] ?? e.event_type}</StatusBadge>
+                  <StatusBadge tone={EVENT_TONE[e.event_type] ?? "neutral"}>
+                    {EVENT_LABEL[e.event_type] ?? e.event_type}
+                  </StatusBadge>
                 </li>
               ))}
             </ul>

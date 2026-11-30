@@ -17,6 +17,7 @@ import { Route as AuthenticatedAffiliationRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAnalytiqueRouteImport } from './routes/_authenticated/analytique'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDocumentationRouteImport } from './routes/_authenticated/documentation'
+import { Route as AuthenticatedEvenementsRouteImport } from './routes/_authenticated/evenements'
 import { Route as AuthenticatedEvolutionRouteImport } from './routes/_authenticated/evolution'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
 import { Route as AuthenticatedParametresRouteImport } from './routes/_authenticated/parametres'
@@ -67,6 +68,11 @@ const AuthenticatedDocumentationRoute =
     path: '/documentation',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedEvenementsRoute = AuthenticatedEvenementsRouteImport.update({
+  id: '/evenements',
+  path: '/evenements',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedEvolutionRoute = AuthenticatedEvolutionRouteImport.update({
   id: '/evolution',
   path: '/evolution',
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/analytique': typeof AuthenticatedAnalytiqueRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documentation': typeof AuthenticatedDocumentationRoute
+  '/evenements': typeof AuthenticatedEvenementsRoute
   '/evolution': typeof AuthenticatedEvolutionRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/parametres': typeof AuthenticatedParametresRoute
@@ -135,6 +142,7 @@ export interface FileRoutesByTo {
   '/analytique': typeof AuthenticatedAnalytiqueRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documentation': typeof AuthenticatedDocumentationRoute
+  '/evenements': typeof AuthenticatedEvenementsRoute
   '/evolution': typeof AuthenticatedEvolutionRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
   '/parametres': typeof AuthenticatedParametresRoute
@@ -154,6 +162,7 @@ export interface FileRoutesById {
   '/_authenticated/analytique': typeof AuthenticatedAnalytiqueRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/documentation': typeof AuthenticatedDocumentationRoute
+  '/_authenticated/evenements': typeof AuthenticatedEvenementsRoute
   '/_authenticated/evolution': typeof AuthenticatedEvolutionRoute
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
   '/_authenticated/parametres': typeof AuthenticatedParametresRoute
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
     | '/analytique'
     | '/dashboard'
     | '/documentation'
+    | '/evenements'
     | '/evolution'
     | '/integrations'
     | '/parametres'
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/analytique'
     | '/dashboard'
     | '/documentation'
+    | '/evenements'
     | '/evolution'
     | '/integrations'
     | '/parametres'
@@ -208,6 +219,7 @@ export interface FileRouteTypes {
     | '/_authenticated/analytique'
     | '/_authenticated/dashboard'
     | '/_authenticated/documentation'
+    | '/_authenticated/evenements'
     | '/_authenticated/evolution'
     | '/_authenticated/integrations'
     | '/_authenticated/parametres'
@@ -287,6 +299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDocumentationRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/evenements': {
+      id: '/_authenticated/evenements'
+      path: '/evenements'
+      fullPath: '/evenements'
+      preLoaderRoute: typeof AuthenticatedEvenementsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/evolution': {
       id: '/_authenticated/evolution'
       path: '/evolution'
@@ -351,6 +370,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnalytiqueRoute: typeof AuthenticatedAnalytiqueRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDocumentationRoute: typeof AuthenticatedDocumentationRoute
+  AuthenticatedEvenementsRoute: typeof AuthenticatedEvenementsRoute
   AuthenticatedEvolutionRoute: typeof AuthenticatedEvolutionRoute
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
   AuthenticatedParametresRoute: typeof AuthenticatedParametresRoute
@@ -362,6 +382,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnalytiqueRoute: AuthenticatedAnalytiqueRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDocumentationRoute: AuthenticatedDocumentationRoute,
+  AuthenticatedEvenementsRoute: AuthenticatedEvenementsRoute,
   AuthenticatedEvolutionRoute: AuthenticatedEvolutionRoute,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
   AuthenticatedParametresRoute: AuthenticatedParametresRoute,
