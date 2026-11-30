@@ -164,17 +164,48 @@ function AddSaasDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error("L'image est trop volumineuse (maximum 2 Mo)");
-      return;
-    }
-
     setUploading(true);
     const reader = new FileReader();
     reader.onload = () => {
-      setForm((prev) => ({ ...prev, logo_url: String(reader.result) }));
-      setUploading(false);
-      toast.success("Logo chargé avec succès");
+      const img = new Image();
+      img.onload = () => {
+        // Redimensionner automatiquement le logo en format compact (max 128x128)
+        const canvas = document.createElement("canvas");
+        const maxDim = 128;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          }
+        } else {
+          if (height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL("image/webp", 0.85);
+          setForm((prev) => ({ ...prev, logo_url: compressed }));
+          setUploading(false);
+          toast.success("Logo optimisé et chargé");
+        } else {
+          setForm((prev) => ({ ...prev, logo_url: String(reader.result) }));
+          setUploading(false);
+        }
+      };
+      img.onerror = () => {
+        setUploading(false);
+        toast.error("Erreur de décodage de l'image");
+      };
+      img.src = String(reader.result);
     };
     reader.onerror = () => {
       setUploading(false);
