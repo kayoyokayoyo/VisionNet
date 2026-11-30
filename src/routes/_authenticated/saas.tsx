@@ -3,8 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Boxes, KeyRound, ListChecks, Plus, Trash2 } from "lucide-react";
+import { Boxes, KeyRound, ListChecks, Play, Plus, Trash2 } from "lucide-react";
 import { ConnectionChecklist } from "@/components/app/connection-checklist";
+import { WebhookSandboxDialog } from "@/components/app/webhook-sandbox-dialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { TRACKING_ORIGIN } from "@/lib/tracking-config";
@@ -55,7 +56,7 @@ function connectionStatus(last: string | null) {
   return { tone: "danger" as const, label: "Silencieux" };
 }
 
-type Secrets = { name: string; apiKey: string | null; webhookSecret: string; siteId: string; publicKey: string };
+type Secrets = { name: string; webhookSecret: string; siteId: string; publicKey: string };
 
 function Page() {
   const qc = useQueryClient();
@@ -63,6 +64,7 @@ function Page() {
   const [open, setOpen] = useState(false);
   const [secrets, setSecrets] = useState<Secrets | null>(null);
   const [checkId, setCheckId] = useState<string | null>(null);
+  const [sandboxSaas, setSandboxSaas] = useState<{ id: string; name: string; site_id: string | null } | null>(null);
 
   const regen = useMutation({
     mutationFn: (s: { id: string; name: string }) => regenerateSaasCredentials({ data: { id: s.id } }).then((r) => ({ ...r, name: s.name })),
@@ -106,14 +108,19 @@ function Page() {
                   <div>Dernier événement : {s.last_event_at ? formatDistanceToNow(new Date(s.last_event_at), { addSuffix: true, locale: fr }) : "—"}</div>
                 </div>
                 {s.last_error ? <div className="break-words rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">Dernière erreur : {s.last_error}</div> : null}
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                   <Button variant="outline" size="sm" className="col-span-2" onClick={() => setCheckId(s.id)}><ListChecks className="size-4" />Connexion</Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setCheckId(s.id)}>
+                    <ListChecks className="size-4" />Connexion
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setSandboxSaas(s)}>
+                    <Play className="size-4" />Tester Webhook
+                  </Button>
                   <ConfirmDialog
                     title="Régénérer les clés ?"
                     description="Le secret de signature actuel sera remplacé. Mettez à jour VN_WEBHOOK_SECRET sur votre SaaS. Les identifiants publics restent inchangés."
                     confirmLabel="Régénérer"
                     onConfirm={() => regen.mutate({ id: s.id, name: s.name })}
-                    trigger={<Button variant="outline" size="sm" className="flex-1" disabled={regen.isPending}><KeyRound className="size-4" />Régénérer</Button>}
+                    trigger={<Button variant="outline" size="sm" className="w-full" disabled={regen.isPending}><KeyRound className="size-4" />Régénérer</Button>}
                   />
                   <ConfirmDialog
                     title={`Supprimer ${s.name} ?`}
@@ -121,7 +128,7 @@ function Page() {
                     confirmLabel="Supprimer"
                     destructive
                     onConfirm={() => del.mutate(s.id)}
-                    trigger={<Button variant="ghost" size="icon" aria-label="Supprimer"><Trash2 className="size-4" /></Button>}
+                    trigger={<Button variant="ghost" size="sm" className="w-full text-destructive hover:text-destructive" aria-label="Supprimer"><Trash2 className="size-4" />Supprimer</Button>}
                   />
                 </div>
               </Card>
@@ -133,6 +140,7 @@ function Page() {
       <AddSaasDialog open={open} onOpenChange={setOpen} onCreated={(s) => { setSecrets(s); qc.invalidateQueries({ queryKey: ["saas"] }); }} />
       <SecretsDialog secrets={secrets} onClose={() => setSecrets(null)} />
       <ConnectionChecklist saas={data?.find((x) => x.id === checkId) ?? null} onClose={() => setCheckId(null)} />
+      <WebhookSandboxDialog saas={sandboxSaas} onClose={() => setSandboxSaas(null)} />
     </>
   );
 }
@@ -173,10 +181,10 @@ function SecretsDialog({ secrets, onClose }: { secrets: Secrets | null; onClose:
         <p className="text-sm text-muted-foreground">Affichées une seule fois. Copiez-les maintenant.</p>
         {secrets ? (
           <div className="space-y-3">
-            <CopyField label="VN_COLLECTOR_URL — adresse de VisionNet" value={TRACKING_ORIGIN} /><CopyField label="VN_SITE_ID — identifiant du site" value={secrets.siteId} />
+            <CopyField label="VN_COLLECTOR_URL — adresse de VisionNet" value={TRACKING_ORIGIN} />
+            <CopyField label="VN_SITE_ID — identifiant du site" value={secrets.siteId} />
             <CopyField label="VN_PUBLIC_KEY — clé publique du script" value={secrets.publicKey} />
-            {secrets.apiKey ? <CopyField label="VN_API_KEY — intégration x-api-key existante uniquement" value={secrets.apiKey} /> : null}
-            <CopyField label="VN_WEBHOOK_SECRET — secret serveur de signature" value={secrets.webhookSecret} />
+            <CopyField label="VN_WEBHOOK_SECRET — secret serveur de signature (HMAC-SHA256)" value={secrets.webhookSecret} />
           </div>
         ) : null}
         <DialogFooter><Button onClick={onClose}>J'ai copié</Button></DialogFooter>

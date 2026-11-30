@@ -80,7 +80,24 @@ function Page() {
         </article>;
       })}</div>
       {!links.length ? <EmptyState icon={Link2} title="Aucun lien d’affiliation" /> : null}
-      {system.length ? <section className="mt-8 border-t pt-6"><h2 className="mb-4 text-lg font-semibold">Lien système</h2><div className="grid gap-4 sm:grid-cols-2">{system.map((r) => <article key={r.id} className="min-w-0 space-y-3 rounded-lg border p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">Système</h3></div><CopyField value={directLinkUrl(saas?.url ?? "https://example.com", "")} />{stats(r)}</article>)}</div></section> : null}
+      {system.length ? (
+        <section className="mt-8 border-t pt-6">
+          <h2 className="mb-2 text-lg font-semibold">Attribution Système & Organique</h2>
+          <p className="mb-4 text-xs text-muted-foreground">Regroupe automatiquement toutes les visites et conversions arrivées sans paramètre d'affiliation (?vn_ref) ou de façon directe.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {system.map((r) => (
+              <article key={r.id} className="min-w-0 space-y-3 rounded-lg border bg-muted/20 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-medium">Système (Visite directe / Organique)</h3>
+                  <StatusBadge tone="neutral" dot={false}>Système</StatusBadge>
+                </div>
+                <CopyField label="URL standard du SaaS (sans ref)" value={directLinkUrl(saas?.url ?? "https://example.com", "")} />
+                {stats(r)}
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </>}
     {saas ? <NewLinkDialog open={open} onOpenChange={setOpen} saasId={saas.id} saasUrl={saas.url} onCreated={refresh} /> : null}
     <Dialog open={!!qr} onOpenChange={(o) => { if (!o) setQr(null); }}><DialogContent className="max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>QR code · {qr?.name}</DialogTitle></DialogHeader>{qr ? <><div className="flex justify-center rounded-md bg-background p-4"><QRCodeSVG id="affiliation-qr" value={qr.url} size={224} level="M" marginSize={4} fgColor="var(--foreground)" bgColor="var(--background)" className="max-w-full" /></div><CopyField value={qr.url} /><DialogFooter><Button onClick={() => {
