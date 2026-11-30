@@ -1,8 +1,9 @@
+import { useEffect } from "react";
 import { Logo } from "@/components/app/logo";
-import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router";
-import { LogOut, ShieldOff } from "lucide-react";
+import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { LogOut, RefreshCw, ShieldOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchIsAdmin } from "@/hooks/use-auth";
+import { clearAdminCache, ensureValidAdminSession } from "@/hooks/use-auth";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,15 +13,14 @@ import { ThemeToggle } from "@/components/app/theme-toggle";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getSession();
-    const user = data.session?.user;
-    if (!user) throw redirect({ to: "/login" });
-    // Force password change on first login
-    if (user.user_metadata?.must_change_password) {
+    const auth = await ensureValidAdminSession();
+    if (auth.status === "unauthenticated") {
+      throw redirect({ to: "/login" });
+    }
+    if (auth.user.mustChangePassword) {
       throw redirect({ to: "/reset-password" });
     }
-    const isAdmin = await fetchIsAdmin(user.id);
-    return { user: { id: user.id, email: user.email ?? "" }, isAdmin };
+    return { user: { id: auth.user.id, email: auth.user.email }, isAdmin: auth.isAdmin };
   },
   pendingComponent: () => (
     <div className="flex min-h-screen items-center justify-center"><Skeleton className="h-8 w-40" /></div>
@@ -31,7 +31,20 @@ export const Route = createFileRoute("/_authenticated")({
 function AppLayout() {
   const { user, isAdmin } = Route.useRouteContext();
   const navigate = useNavigate();
+  const router = useRouter();
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        clearAdminCache();
+        navigate({ to: "/login" });
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [navigate]);
+
   const logout = async () => {
+    clearAdminCache();
     await supabase.auth.signOut();
     navigate({ to: "/login" });
   };
@@ -41,7 +54,13 @@ function AppLayout() {
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
         <ShieldOff className="size-8 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">Accès réservé à l'administrateur.</p>
-        <Button variant="outline" size="sm" onClick={logout}>Se déconnecter</Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => router.invalidate()}>
+            <RefreshCw className="mr-1.5 size-3.5" />
+            Réessayer
+          </Button>
+          <Button variant="outline" size="sm" onClick={logout}>Se déconnecter</Button>
+        </div>
       </div>
     );
   }
