@@ -190,7 +190,14 @@ function AddSaasDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p = saasInput.safeParse(form);
-    if (!p.success) { toast.error(p.error.issues[0]?.path[0] === "name" ? "Nom requis" : "URL invalide"); return; }
+    if (!p.success) {
+      const issue = p.error.issues[0];
+      const field = issue?.path[0];
+      if (field === "name") toast.error("Nom requis (1 à 80 caractères)");
+      else if (field === "url") toast.error("URL invalide (ex: https://example.com)");
+      else toast.error(issue?.message ?? "Champs invalides");
+      return;
+    }
     m.mutate(form);
   };
 
