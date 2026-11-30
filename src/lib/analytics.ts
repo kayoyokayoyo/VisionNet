@@ -69,26 +69,61 @@ export function funnel(saasId: string, links: LinkMeta[], clicks: ClickRow[], ev
   ];
 }
 
-/** Most frequent last-reached step among signed-up users who never subscribed. */
-export function blockingStep(saasId: string, events: EventRow[]) {
+/** Breakdown of last-reached steps among signed-up users who never subscribed. */
+export function blockingBreakdown(saasId: string, events: EventRow[]) {
   const byUser = new Map<string, EventRow[]>();
-  for (const e of events) if (e.saas_id === saasId) { const a = byUser.get(e.external_user_id) ?? []; a.push(e); byUser.set(e.external_user_id, a); }
+  for (const e of events) {
+    if (e.saas_id !== saasId) continue;
+    const a = byUser.get(e.external_user_id) ?? [];
+    a.push(e);
+    byUser.set(e.external_user_id, a);
+  }
   const counts = new Map<string, number>();
+  let totalBlocked = 0;
   for (const evs of byUser.values()) {
     if (!evs.some((e) => e.event_type === "signup")) continue;
     if (evs.some((e) => e.event_type === "subscription_activated")) continue;
-    const steps = evs.filter((e) => e.event_type === "onboarding_step").sort((a, b) => a.created_at.localeCompare(b.created_at));
+    totalBlocked++;
+    const steps = evs
+      .filter((e) => e.event_type === "onboarding_step" && e.step)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
     const last = steps.length ? steps[steps.length - 1]!.step : "Inscription";
     counts.set(last, (counts.get(last) ?? 0) + 1);
   }
-  let best: { step: string; users: number } | null = null;
-  for (const [step, n] of counts) if (!best || n > best.users) best = { step, users: n };
-  return best;
+  const steps = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([step, users]) => ({
+      step,
+      users,
+      pct: totalBlocked > 0 ? Math.min(100, Math.round((users / totalBlocked) * 100)) : 0,
+    }));
+  return { totalBlocked, steps };
+}
+
+/** Most frequent last-reached step among signed-up users who never subscribed. */
+export function blockingStep(saasId: string, events: EventRow[]) {
+  const first = blockingBreakdown(saasId, events).steps[0];
+  return first ? { step: first.step, users: first.users } : null;
 }
 
 export type FlowNode = { name: string; col: number; kind?: "source" | "visit" | "signup" | "active" | "paid" | "cancelled" | "dropoff" };
 export type FlowLink = { source: number; target: number; value: number };
-export type FlowData = { nodes: FlowNode[]; links: FlowLink[]; totalVisits: number; totalUsers: number };
+export type FlowSourceSummary = {
+  nodeIdx: number;
+  name: string;
+  visits: number;
+  signups: number;
+  activated: number;
+  paid: number;
+  cancelled: number;
+};
+export type FlowData = {
+  nodes: FlowNode[];
+  links: FlowLink[];
+  totalVisits: number;
+  totalUsers: number;
+  sources?: FlowSourceSummary[];
+};
 
 /** Multi-stage journey cartography: Source (channel or link) → Acquisition → Activation → Conversion. */
 export function sankey(
@@ -179,6 +214,7 @@ export function sankey(
 
   const allSrcKeys = new Set([...visitsBySrc.keys(), ...usersBySrc.keys()]);
   let trackedUsers = 0;
+  const sources: FlowSourceSummary[] = [];
 
   for (const srcKey of allSrcKeys) {
     const vInfo = visitsBySrc.get(srcKey);
@@ -189,6 +225,18 @@ export function sankey(
     const visits = vInfo?.count ?? 0;
     const engaged = uList.length;
     trackedUsers += engaged;
+    const activated = uList.filter((u) => u.stage >= 2);
+    const paidActive = activated.filter((u) => u.stage === 3 && !u.cancelled).length;
+    const paidCancelled = activated.filter((u) => u.stage === 3 && u.cancelled).length;
+    sources.push({
+      nodeIdx: sIdx,
+      name: srcName,
+      visits: Math.max(visits, engaged),
+      signups: engaged,
+      activated: activated.length,
+      paid: paidActive,
+      cancelled: paidCancelled,
+    });
     const visitOnly = Math.max(0, visits - engaged);
     if (visitOnly > 0) {
       const voIdx = node("acq:visit_only", "Visite sans inscription", 1, "dropoff");
@@ -200,7 +248,6 @@ export function sankey(
       add(sIdx, acqIdx, engaged);
 
       const stoppedAtSignup = uList.filter((u) => u.stage === 1).length;
-      const activated = uList.filter((u) => u.stage >= 2);
       if (stoppedAtSignup > 0) {
         const stopIdx = node("act:stopped", "Arrêt après inscription", 2, "dropoff");
         add(acqIdx, stopIdx, stoppedAtSignup);
@@ -210,8 +257,6 @@ export function sankey(
         add(acqIdx, actIdx, activated.length);
 
         const notPaid = activated.filter((u) => u.stage === 2).length;
-        const paidActive = activated.filter((u) => u.stage === 3 && !u.cancelled).length;
-        const paidCancelled = activated.filter((u) => u.stage === 3 && u.cancelled).length;
         if (notPaid > 0) {
           const npIdx = node("conv:free", "Non abonné", 3, "dropoff");
           add(actIdx, npIdx, notPaid);
@@ -233,7 +278,7 @@ export function sankey(
     return { source: s, target: t, value };
   });
 
-  return { nodes, links: linksOut, totalVisits: saasClicks.length, totalUsers: trackedUsers };
+  return { nodes, links: linksOut, totalVisits: saasClicks.length, totalUsers: trackedUsers, sources };
 }
 
 export type JourneyStage = 0 | 1 | 2 | 3;

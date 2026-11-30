@@ -18,7 +18,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { blockingStep, channelStats, dailySeries, funnel, sankey } from "@/lib/analytics";
+import { blockingBreakdown, channelStats, dailySeries, funnel, sankey } from "@/lib/analytics";
 import { loadAnalytics } from "@/lib/analytics-data";
 import { channelLabel, conversionRate } from "@/lib/channels";
 
@@ -62,7 +62,8 @@ function Page() {
   const events = Array.isArray(d?.events) ? d.events : [];
   const saasLinks = Array.isArray(d?.links) ? d.links.filter((l) => l.saas_id === saasId) : [];
   const steps = d && saasId ? funnel(saasId, Array.isArray(d.links) ? d.links : [], clicks, events) : [];
-  const block = d && saasId ? blockingStep(saasId, events) : null;
+  const blocking = d && saasId ? blockingBreakdown(saasId, events) : { totalBlocked: 0, steps: [] };
+  const block = blocking.steps[0] ?? null;
   const channels = d ? channelStats(saasLinks, clicks.filter((c) => c.saas_id === saasId), events.filter((e) => e.saas_id === saasId)) : [];
   const flow = d && saasId ? sankey(Array.isArray(d.links) ? d.links : [], clicks, events, channelLabel, saasId, groupBy) : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 };
   const trend = d ? dailySeries(from, to, clicks.filter((c) => c.saas_id === saasId), events.filter((e) => e.saas_id === saasId)) : [];
@@ -103,17 +104,58 @@ function Page() {
           <h2 className="mb-4 text-sm font-medium">Entonnoir</h2>
           {loading ? <Skeleton className="h-48 w-full" /> : <FunnelChart steps={steps} />}
         </Card>
-        <Card className="gap-0 p-5 sm:p-6">
-          <h2 className="mb-4 text-sm font-medium">Étape de blocage</h2>
-          {loading ? <Skeleton className="h-20 w-full" /> : block ? (
-            <div className="flex items-start gap-3">
-              <div className="grid size-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning-foreground dark:text-warning"><OctagonAlert className="size-5" /></div>
-              <div className="min-w-0">
-                <div className="truncate text-lg font-semibold">{block.step}</div>
-                <div className="text-sm text-muted-foreground tabular-nums">{block.users} utilisateur{block.users > 1 ? "s" : ""} bloqué{block.users > 1 ? "s" : ""}</div>
+        <Card className="flex flex-col gap-0 p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-medium">Étape de blocage</h2>
+            {blocking.totalBlocked > 0 && (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {blocking.totalBlocked} non-abonné{blocking.totalBlocked > 1 ? "s" : ""}
+              </span>
+            )}
+          </div>
+          {loading ? <Skeleton className="h-32 w-full" /> : block ? (
+            <div className="flex flex-1 flex-col justify-between gap-5">
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 rounded-lg border bg-warning/5 p-3.5">
+                  <div className="grid size-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning-foreground dark:text-warning">
+                    <OctagonAlert className="size-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs text-muted-foreground">Principal point d'arrêt</div>
+                    <div className="truncate text-base font-semibold">{block.step}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {block.users} utilisateur{block.users > 1 ? "s" : ""} bloqué{block.users > 1 ? "s" : ""} · {block.pct}% des non-abonnés
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="text-xs font-medium text-muted-foreground">Répartition des arrêts</div>
+                  {blocking.steps.slice(0, 5).map((item) => (
+                    <div key={item.step} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-medium">{item.step}</span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {item.users} ({item.pct}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-warning/70" style={{ width: `${item.pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              <Button asChild variant="outline" size="sm" className="w-full">
+                <Link to="/evolution" search={{ blockingStep: block.step }}>
+                  Voir les utilisateurs concernés <ArrowRight />
+                </Link>
+              </Button>
             </div>
-          ) : <p className="text-sm text-muted-foreground">Aucun blocage</p>}
+          ) : (
+            <p className="text-sm text-muted-foreground">Aucun blocage détecté sur cette période.</p>
+          )}
         </Card>
       </div>
 

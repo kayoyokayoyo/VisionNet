@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockingStep, funnel, kpis, type EventRow } from "./analytics";
+import { blockingStep, funnel, kpis, sankey, type EventRow } from "./analytics";
 
 const ev = (u: string, t: string, step = "", link: string | null = "l1"): EventRow =>
   ({ saas_id: "s1", link_id: link, event_type: t, external_user_id: u, step, created_at: new Date().toISOString() });
@@ -19,5 +19,28 @@ describe("analytics", () => {
   it("blocking step = most frequent last step of non-subscribers", () => {
     const b = blockingStep("s1", [ev("a", "signup"), ev("a", "onboarding_step", "profil"), ev("b", "signup"), ev("b", "onboarding_step", "profil"), ev("c", "signup")]);
     expect(b).toEqual({ step: "profil", users: 2 });
+  });
+  it("sankey builds unique nodes, accurate flow links and per-source summaries", () => {
+    const links = [
+      { id: "l1", saas_id: "s1", channel: "facebook", name: "FB" },
+      { id: "l2", saas_id: "s1", channel: "whatsapp", name: "WA" },
+    ];
+    const clicks = [
+      { link_id: "l1", saas_id: "s1", created_at: "" },
+      { link_id: "l1", saas_id: "s1", created_at: "" },
+      { link_id: "l2", saas_id: "s1", created_at: "" },
+    ];
+    const events = [
+      ev("u1", "signup", "", "l1"),
+      ev("u1", "onboarding_step", "step1", "l1"),
+      ev("u1", "subscription_activated", "", "l1"),
+    ];
+    const flow = sankey(links, clicks, events, (c) => c, "s1", "channel");
+    expect(flow.totalVisits).toBe(3);
+    expect(flow.totalUsers).toBe(1);
+    const fb = flow.sources?.find((s) => s.name === "facebook");
+    const wa = flow.sources?.find((s) => s.name === "whatsapp");
+    expect(fb).toMatchObject({ visits: 2, signups: 1, activated: 1, paid: 1, cancelled: 0 });
+    expect(wa).toMatchObject({ visits: 1, signups: 0, activated: 0, paid: 0, cancelled: 0 });
   });
 });
