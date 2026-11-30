@@ -5,6 +5,7 @@ import { fr } from "date-fns/locale";
 import { CheckCircle2, Circle, RefreshCw, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { sendTestEvent, verifySaasInstall } from "@/lib/saas-connection.functions";
+import { TRACKING_ORIGIN } from "@/lib/tracking-config";
 import { CopyField } from "@/components/app/copy-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -42,7 +43,7 @@ export function ConnectionChecklist({ saas, onClose }: { saas: ConnectionSaas | 
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["saas"] }); (r.ok ? toast.success : toast.error)(r.message); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = TRACKING_ORIGIN;
   const v = verify.data;
 
   return (

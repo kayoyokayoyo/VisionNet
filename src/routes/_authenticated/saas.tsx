@@ -7,6 +7,7 @@ import { Boxes, KeyRound, ListChecks, Plus, Trash2 } from "lucide-react";
 import { ConnectionChecklist } from "@/components/app/connection-checklist";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { TRACKING_ORIGIN } from "@/lib/tracking-config";
 import { createSaas, deleteSaas, regenerateSaasCredentials, saasInput } from "@/lib/saas.functions";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/empty-state";
@@ -54,7 +55,7 @@ function connectionStatus(last: string | null) {
   return { tone: "danger" as const, label: "Silencieux" };
 }
 
-type Secrets = { name: string; apiKey: string; webhookSecret: string; siteId: string; publicKey: string };
+type Secrets = { name: string; apiKey: string | null; webhookSecret: string; siteId: string; publicKey: string };
 
 function Page() {
   const qc = useQueryClient();
@@ -101,7 +102,7 @@ function Page() {
                   <div className="col-span-2"><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
                 </div>
                 <div className="space-y-1 text-xs text-muted-foreground">
-                  <div>Clé : <code className="font-mono">{s.api_key_prefix}…</code></div>
+                  <div>Site : <code className="break-all font-mono">{s.site_id}</code></div>
                   <div>Dernier événement : {s.last_event_at ? formatDistanceToNow(new Date(s.last_event_at), { addSuffix: true, locale: fr }) : "—"}</div>
                 </div>
                 {s.last_error ? <div className="break-words rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">Dernière erreur : {s.last_error}</div> : null}
@@ -109,7 +110,7 @@ function Page() {
                    <Button variant="outline" size="sm" className="col-span-2" onClick={() => setCheckId(s.id)}><ListChecks className="size-4" />Connexion</Button>
                   <ConfirmDialog
                     title="Régénérer les clés ?"
-                    description="L'ancienne clé API et l'ancien secret cesseront immédiatement de fonctionner."
+                    description="Le secret de signature actuel sera remplacé. Mettez à jour VN_WEBHOOK_SECRET sur votre SaaS. Les identifiants publics restent inchangés."
                     confirmLabel="Régénérer"
                     onConfirm={() => regen.mutate({ id: s.id, name: s.name })}
                     trigger={<Button variant="outline" size="sm" className="flex-1" disabled={regen.isPending}><KeyRound className="size-4" />Régénérer</Button>}
@@ -172,10 +173,10 @@ function SecretsDialog({ secrets, onClose }: { secrets: Secrets | null; onClose:
         <p className="text-sm text-muted-foreground">Affichées une seule fois. Copiez-les maintenant.</p>
         {secrets ? (
           <div className="space-y-3">
-            <CopyField label="Identifiant du site (x-site-id / data-site-id)" value={secrets.siteId} />
-            <CopyField label="Clé publique du script (data-key)" value={secrets.publicKey} />
-            <CopyField label="Clé API — ancien format (x-api-key)" value={secrets.apiKey} />
-            <CopyField label="Secret de webhook (signature HMAC)" value={secrets.webhookSecret} />
+            <CopyField label="VN_COLLECTOR_URL — adresse de VisionNet" value={TRACKING_ORIGIN} /><CopyField label="VN_SITE_ID — identifiant du site" value={secrets.siteId} />
+            <CopyField label="VN_PUBLIC_KEY — clé publique du script" value={secrets.publicKey} />
+            {secrets.apiKey ? <CopyField label="VN_API_KEY — intégration x-api-key existante uniquement" value={secrets.apiKey} /> : null}
+            <CopyField label="VN_WEBHOOK_SECRET — secret serveur de signature" value={secrets.webhookSecret} />
           </div>
         ) : null}
         <DialogFooter><Button onClick={onClose}>J'ai copié</Button></DialogFooter>

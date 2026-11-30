@@ -7,14 +7,15 @@ export const CHANNELS = [
   { value: "youtube", label: "YouTube" },
   { value: "other", label: "Autre" },
 ] as const;
-const SYSTEM_LABELS: Record<string, string> = { unknown: "Inconnu", invalid: "Lien invalide" };
+const SYSTEM_LABELS: Record<string, string> = { unknown: "Système", invalid: "Système" };
 export type Channel = (typeof CHANNELS)[number]["value"];
 export const channelLabel = (c: string) => CHANNELS.find((x) => x.value === c)?.label ?? SYSTEM_LABELS[c] ?? c;
 
 /** Direct affiliate link: the SaaS URL itself with ?vn_ref=<code> (no redirect). */
 export function directLinkUrl(saasUrl: string, code: string, destinationPath?: string | null) {
-  const u = new URL(destinationPath || "/", saasUrl);
-  u.searchParams.set("vn_ref", code);
+  const u = destinationPath ? new URL(destinationPath, saasUrl) : new URL(saasUrl);
+  if (code) u.searchParams.set("vn_ref", code);
+  else u.searchParams.delete("vn_ref");
   return u.toString();
 }
 

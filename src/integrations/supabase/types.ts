@@ -404,6 +404,17 @@ export type Database = {
         Args: { _limit: number; _saas_id: string }
         Returns: boolean
       }
+      event_source_link: {
+        Args: {
+          _at: string
+          _link: string
+          _ref: string
+          _saas: string
+          _user: string
+          _visitor: string
+        }
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -61,7 +61,7 @@ function Page() {
   const steps = d && saasId ? funnel(saasId, d.links, d.clicks, d.events) : [];
   const block = d && saasId ? blockingStep(saasId, d.events) : null;
   const channels = d ? channelStats(saasLinks, d.clicks.filter((c) => c.saas_id === saasId), d.events.filter((e) => e.saas_id === saasId)) : [];
-  const flow = d ? sankey(d.links, new Map(d.saas.map((s) => [s.id, s.name])), d.events, channelLabel) : { nodes: [], links: [] };
+  const flow = d ? sankey(d.links, new Map(d.saas.map((s) => [s.id, s.name])), d.events, channelLabel, saasId) : { nodes: [], links: [] };
   const trend = d ? dailySeries(from, to, d.clicks.filter((c) => c.saas_id === saasId), d.events.filter((e) => e.saas_id === saasId)) : [];
   const loading = q.isLoading;
 
@@ -134,7 +134,7 @@ function Page() {
                 <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2 font-medium">Canal</th><th className="text-right font-medium">Part</th><th className="text-right font-medium">Visites</th><th className="text-right font-medium">Inscr.</th><th className="text-right font-medium">Abo.</th><th className="text-right font-medium">Conv.</th></tr></thead>
                 <tbody className="divide-y tabular-nums">
                   {channels.map((c) => (
-                    <tr key={c.channel}><td className="py-2">{channelLabel(c.channel)}</td><td className="text-right">{c.share}%</td><td className="text-right">{c.clicks}</td><td className="text-right">{c.signups}</td><td className="text-right">{c.subscriptions}</td><td className="text-right">{conversionRate(c.signups, c.clicks)}%</td></tr>
+                    <tr key={c.channel}><td className="py-2">{channelLabel(c.channel)}</td><td className="text-right">{c.share}%</td><td className="text-right">{c.clicks}</td><td className="text-right">{c.signups}</td><td className="text-right">{c.subscriptions}</td><td className="text-right">{conversionRate(c.subscriptions, c.clicks)}%</td></tr>
                   ))}
                 </tbody>
               </table>

@@ -87,30 +87,22 @@ export function blockingStep(saasId: string, events: EventRow[]) {
 }
 
 /** Flow source channel → SaaS → furthest stage reached, per attributed user. */
-export function sankey(links: LinkMeta[], saasNames: Map<string, string>, events: EventRow[], channelLabel: (c: string) => string) {
-  const linkCh = new Map(links.map((l) => [l.id, l.channel]));
-  const users = new Map<string, { ch: string; saas: string; stage: number }>();
-  for (const e of events) {
-    const k = `${e.saas_id}:${e.external_user_id}`;
-    let u = users.get(k);
-    if (!u) { u = { ch: "", saas: e.saas_id, stage: 0 }; users.set(k, u); }
-    if (!u.ch) u.ch = e.link_id ? linkCh.get(e.link_id) ?? "unknown" : "unknown";
-    const st = e.event_type === "subscription_activated" ? 3 : e.event_type === "onboarding_step" || e.event_type === "activation" ? 2 : e.event_type === "signup" ? 1 : 0;
-    u.stage = Math.max(u.stage, st);
-  }
+export function sankey(links: LinkMeta[], saasNames: Map<string, string>, events: EventRow[], channelLabel: (c: string) => string, saasId?: string) {
+  const users = userJourneys(links, events).filter((u) => !saasId || u.saasId === saasId);
   const stageNames = ["", "Inscription", "Onboarding", "Abonné"];
   const nodes: { name: string }[] = []; const ni = new Map<string, number>();
   const node = (key: string, name: string) => { let i = ni.get(key); if (i === undefined) { i = nodes.length; ni.set(key, i); nodes.push({ name }); } return i; };
   const lk = new Map<string, number>();
   const add = (s: number, t: number) => lk.set(`${s}>${t}`, (lk.get(`${s}>${t}`) ?? 0) + 1);
-  for (const u of users.values()) {
-    if (!u.ch || u.stage === 0) continue;
-    const a = node(`c:${u.ch}`, channelLabel(u.ch));
-    const b = node(`s:${u.saas}`, saasNames.get(u.saas) ?? "SaaS");
-    const c = node(`t:${u.stage}`, stageNames[u.stage]!);
+  for (const u of users) {
+    if (u.stage === 0) continue;
+    const channel = u.channel ?? "unknown";
+    const a = node(`c:${channel}`, channelLabel(channel));
+    const b = node(`s:${u.saasId}`, saasNames.get(u.saasId) ?? "SaaS");
+    const c = node(`t:${u.stage}`, stageNames[u.stage] ?? "Inscription");
     add(a, b); add(b, c);
   }
-  const linksOut = [...lk.entries()].map(([k, value]) => { const [s, t] = k.split(">").map(Number); return { source: s!, target: t!, value }; });
+  const linksOut = [...lk.entries()].map(([k, value]) => { const [s = 0, t = 0] = k.split(">").map(Number); return { source: s, target: t, value }; });
   return { nodes, links: linksOut };
 }
 
@@ -123,12 +115,13 @@ export type Journey = {
 export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
   const linkCh = new Map(links.map((l) => [l.id, l.channel]));
   const map = new Map<string, Journey>();
-  for (const e of events) {
+  for (const e of [...events].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const k = `${e.saas_id}:${e.external_user_id}`;
     let j = map.get(k);
     if (!j) { j = { userId: e.external_user_id, saasId: e.saas_id, channel: null, stage: 0, cancelled: false, firstAt: e.created_at, lastAt: e.created_at, events: [] }; map.set(k, j); }
     j.events.push(e);
-    if (!j.channel) j.channel = e.link_id ? linkCh.get(e.link_id) ?? "unknown" : "unknown";
+    const channel = e.link_id ? linkCh.get(e.link_id) ?? "unknown" : "unknown";
+    if (!j.channel || j.channel === "unknown" || j.channel === "invalid") j.channel = channel;
     const st: JourneyStage = e.event_type === "subscription_activated" ? 3 : e.event_type === "onboarding_step" || e.event_type === "activation" ? 2 : e.event_type === "signup" ? 1 : 0;
     if (st > j.stage) j.stage = st;
     if (e.created_at < j.firstAt) j.firstAt = e.created_at;

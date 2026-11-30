@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { CHANNELS, type Channel, channelLabel, conversionRate, directLinkUrl, generateCode } from "@/lib/channels";
+import { TRACKING_ORIGIN } from "@/lib/tracking-config";
 import { saasListQuery } from "./saas";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/empty-state";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/affiliation")({
   ] }), component: Page,
 });
 const linkInput = z.object({ name: z.string().trim().min(1).max(80), channel: z.enum(["facebook", "whatsapp", "telegram", "tiktok", "instagram", "youtube", "other"]), campaign: z.string().trim().max(80) });
-type LinkRow = { id: string; code: string; name: string; channel: string; campaign: string | null; link_mode: string; destination_path: string | null; system_kind: string | null; clicks: number; signups: number; activations: number };
+type LinkRow = { id: string; code: string; name: string; channel: string; campaign: string | null; link_mode: string; destination_path: string | null; system_kind: string | null; clicks: number; signups: number; activations: number; subscriptions: number };
 
 function Page() {
   const qc = useQueryClient();
@@ -41,14 +42,14 @@ function Page() {
   useEffect(() => { if (!saasId && saasQ.data?.[0]) setSaasId(saasQ.data[0].id); }, [saasQ.data, saasId]);
   const saas = saasQ.data?.find((s) => s.id === saasId);
   const refresh = () => qc.invalidateQueries({ queryKey: ["links", saasId] });
-  const linksQ = useQuery({ queryKey: ["links", saasId], enabled: !!saasId, queryFn: async (): Promise<LinkRow[]> => {
+  const linksQ = useQuery({ queryKey: ["links", saasId], enabled: !!saasId, refetchInterval: 15000, queryFn: async (): Promise<LinkRow[]> => {
     const [{ data: links, error }, { data: stats, error: statsError }] = await Promise.all([
       supabase.from("tracking_links").select("id, code, name, channel, campaign, link_mode, destination_path, system_kind").eq("saas_id", saasId).order("created_at", { ascending: false }),
-      supabase.rpc("link_stats", { _saas_id: saasId }),
+      supabase.rpc("link_stats_v2", { _saas_id: saasId }),
     ]);
     if (error || statsError) throw error || statsError;
     const byId = new Map((stats ?? []).map((s) => [s.link_id, s]));
-    return (links ?? []).map((l) => { const s = byId.get(l.id); return { ...l, clicks: Number(s?.clicks ?? 0), signups: Number(s?.signups ?? 0), activations: Number(s?.activations ?? 0) }; });
+    return (links ?? []).map((l) => { const s = byId.get(l.id); return { ...l, clicks: Number(s?.visits ?? 0), signups: Number(s?.signups ?? 0), activations: Number(s?.activations ?? 0), subscriptions: Number(s?.subscriptions ?? 0) }; });
   } });
   const del = useMutation({ mutationFn: async (id: string) => { const { error } = await supabase.from("tracking_links").delete().eq("id", id).is("system_kind", null); if (error) throw error; }, onSuccess: () => { toast.success("Lien supprimé"); refresh(); }, onError: (e: Error) => toast.error(e.message) });
   const convert = useMutation({ mutationFn: async (r: LinkRow) => {
@@ -59,10 +60,10 @@ function Page() {
     }
     throw new Error("Réessayez");
   }, onSuccess: () => { toast.success("Version directe créée ; l’ancien lien reste actif"); refresh(); }, onError: (e: Error) => toast.error(e.message) });
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const system = (linksQ.data ?? []).filter((r) => r.system_kind);
+  const origin = TRACKING_ORIGIN;
+  const system = (linksQ.data ?? []).filter((r) => r.system_kind === "unknown");
   const links = (linksQ.data ?? []).filter((r) => !r.system_kind);
-  const stats = (r: LinkRow) => <dl className="grid grid-cols-4 gap-2 border-t pt-3 text-sm"><div><dt className="text-xs text-muted-foreground">Visites</dt><dd className="font-semibold tabular-nums">{r.clicks}</dd></div><div><dt className="text-xs text-muted-foreground">Inscr.</dt><dd className="font-semibold tabular-nums">{r.signups}</dd></div><div><dt className="text-xs text-muted-foreground">Activ.</dt><dd className="font-semibold tabular-nums">{r.activations}</dd></div><div><dt className="text-xs text-muted-foreground">Conv.</dt><dd className="font-semibold tabular-nums">{conversionRate(r.signups, r.clicks)}%</dd></div></dl>;
+  const stats = (r: LinkRow) => <dl className="grid grid-cols-3 gap-3 border-t sm:grid-cols-5 pt-3 text-sm"><div><dt className="text-xs text-muted-foreground">Visites</dt><dd className="font-semibold tabular-nums">{r.clicks}</dd></div><div><dt className="text-xs text-muted-foreground">Inscr.</dt><dd className="font-semibold tabular-nums">{r.signups}</dd></div><div><dt className="text-xs text-muted-foreground">Activ.</dt><dd className="font-semibold tabular-nums">{r.activations}</dd></div><div><dt className="text-xs text-muted-foreground">Abo.</dt><dd className="font-semibold tabular-nums">{r.subscriptions}</dd></div><div><dt className="text-xs text-muted-foreground">Conv. payante</dt><dd className="font-semibold tabular-nums">{conversionRate(r.subscriptions, r.clicks)}%</dd></div></dl>;
   if (!saasQ.isLoading && !saasQ.data?.length) return <><PageHeader title="Affiliation" /><EmptyState icon={Link2} title="Ajoutez d’abord un SaaS" /></>;
   return <>
     <PageHeader title="Affiliation" actions={<Button onClick={() => setOpen(true)} disabled={!saas}><Plus className="size-4" />Nouveau lien</Button>} />
@@ -79,7 +80,7 @@ function Page() {
         </article>;
       })}</div>
       {!links.length ? <EmptyState icon={Link2} title="Aucun lien d’affiliation" /> : null}
-      {system.length ? <section className="mt-8 border-t pt-6"><h2 className="mb-4 text-lg font-semibold">Liens système</h2><div className="grid gap-4 sm:grid-cols-2">{system.map((r) => <article key={r.id} className="min-w-0 space-y-3 rounded-lg border p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{r.system_kind === "unknown" ? "Inconnu" : "Lien invalide"}</h3><StatusBadge tone="neutral" dot={false}>Système</StatusBadge></div>{stats(r)}</article>)}</div></section> : null}
+      {system.length ? <section className="mt-8 border-t pt-6"><h2 className="mb-4 text-lg font-semibold">Lien système</h2><div className="grid gap-4 sm:grid-cols-2">{system.map((r) => <article key={r.id} className="min-w-0 space-y-3 rounded-lg border p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">Système</h3></div><CopyField value={directLinkUrl(saas?.url ?? "https://example.com", "")} />{stats(r)}</article>)}</div></section> : null}
     </>}
     {saas ? <NewLinkDialog open={open} onOpenChange={setOpen} saasId={saas.id} saasUrl={saas.url} onCreated={refresh} /> : null}
     <Dialog open={!!qr} onOpenChange={(o) => { if (!o) setQr(null); }}><DialogContent className="max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>QR code · {qr?.name}</DialogTitle></DialogHeader>{qr ? <><div className="flex justify-center rounded-md bg-background p-4"><QRCodeSVG id="affiliation-qr" value={qr.url} size={224} level="M" marginSize={4} fgColor="var(--foreground)" bgColor="var(--background)" className="max-w-full" /></div><CopyField value={qr.url} /><DialogFooter><Button onClick={() => {

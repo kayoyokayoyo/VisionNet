@@ -8,16 +8,15 @@ export const saasInput = z.object({
   logo_url: z.string().trim().url().max(500).optional().or(z.literal("")),
 });
 
-async function makeCredentials() {
+async function makeCredentials(legacy = false) {
   const { randomToken, pepperedHash, encrypt } = await import("@/lib/server/crypto");
-  const apiKey = `vn_live_${randomToken(24)}`;
+  const apiKey = legacy ? `vn_live_${randomToken(24)}` : null;
   const webhookSecret = `whsec_${randomToken(32)}`;
   return {
     apiKey,
     webhookSecret,
     row: {
-      api_key_hash: await pepperedHash(apiKey),
-      api_key_prefix: apiKey.slice(0, 12),
+      ...(apiKey ? { api_key_hash: await pepperedHash(apiKey), api_key_prefix: apiKey.slice(0, 12) } : {}),
       webhook_secret_encrypted: await encrypt(webhookSecret),
     },
   };
@@ -42,7 +41,9 @@ export const regenerateSaasCredentials = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const creds = await makeCredentials();
+    const { data: current, error: readError } = await context.supabase.from("saas").select("api_key_prefix").eq("id", data.id).single();
+    if (readError) throw new Error(readError.message);
+    const creds = await makeCredentials(!!current.api_key_prefix);
     const { data: row, error } = await context.supabase.from("saas").update(creds.row).eq("id", data.id).select("site_id, public_key").single();
     if (error) throw new Error(error.message);
     await context.supabase.from("audit_logs").insert({ user_id: context.userId, action: "saas.regenerate_keys", details: { saas_id: data.id } });
