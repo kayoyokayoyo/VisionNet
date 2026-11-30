@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const saasInput = z.object({
   name: z.string().trim().min(1).max(80),
   url: z.string().trim().url().max(500),
-  logo_url: z.string().trim().url().max(500).optional().or(z.literal("")),
+  logo_url: z.string().trim().max(1_000_000).optional().or(z.literal("")),
 });
 
 async function makeCredentials() {

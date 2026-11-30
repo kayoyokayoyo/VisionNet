@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Boxes, KeyRound, ListChecks, Play, Plus, Trash2 } from "lucide-react";
+import { Boxes, KeyRound, ListChecks, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { ConnectionChecklist } from "@/components/app/connection-checklist";
 import { WebhookSandboxDialog } from "@/components/app/webhook-sandbox-dialog";
 import { toast } from "sonner";
@@ -147,26 +147,106 @@ function Page() {
 
 function AddSaasDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (s: Secrets) => void }) {
   const [form, setForm] = useState({ name: "", url: "", logo_url: "" });
+  const [uploading, setUploading] = useState(false);
+
   const m = useMutation({
     mutationFn: (v: typeof form) => createSaas({ data: v }).then((r) => ({ ...r, name: v.name })),
     onSuccess: (r) => { onOpenChange(false); setForm({ name: "", url: "", logo_url: "" }); onCreated(r); },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Veuillez sélectionner un fichier image valide (PNG, JPG, SVG, WebP)");
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("L'image est trop volumineuse (maximum 2 Mo)");
+      return;
+    }
+
+    setUploading(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setForm((prev) => ({ ...prev, logo_url: String(reader.result) }));
+      setUploading(false);
+      toast.success("Logo chargé avec succès");
+    };
+    reader.onerror = () => {
+      setUploading(false);
+      toast.error("Erreur lors de la lecture du fichier");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeLogo = () => {
+    setForm((prev) => ({ ...prev, logo_url: "" }));
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p = saasInput.safeParse(form);
     if (!p.success) { toast.error(p.error.issues[0]?.path[0] === "name" ? "Nom requis" : "URL invalide"); return; }
     m.mutate(form);
   };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader><DialogTitle>Nouveau SaaS</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-1.5"><Label htmlFor="n">Nom</Label><Input id="n" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="MarketNet" maxLength={80} /></div>
-          <div className="space-y-1.5"><Label htmlFor="u">URL</Label><Input id="u" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://marketnet.app" /></div>
-          <div className="space-y-1.5"><Label htmlFor="l">Logo (URL, optionnel)</Label><Input id="l" type="url" value={form.logo_url} onChange={(e) => setForm({ ...form, logo_url: e.target.value })} /></div>
-          <DialogFooter><Button type="submit" disabled={m.isPending}>{m.isPending ? "Création…" : "Créer"}</Button></DialogFooter>
+          <div className="space-y-1.5">
+            <Label htmlFor="n">Nom</Label>
+            <Input id="n" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="MarketNet" maxLength={80} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="u">URL</Label>
+            <Input id="u" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://marketnet.app" required />
+          </div>
+
+          <div className="space-y-2">
+            <Label>Logo</Label>
+            {form.logo_url ? (
+              <div className="flex items-center gap-3 rounded-lg border bg-muted/20 p-2">
+                <img src={form.logo_url} alt="Logo aperçu" className="size-12 rounded-md border object-cover bg-background" />
+                <div className="flex-1 min-w-0 text-xs text-muted-foreground truncate">
+                  Logo sélectionné
+                </div>
+                <Button type="button" variant="ghost" size="icon" onClick={removeLogo} className="size-8 text-destructive">
+                  <X className="size-4" />
+                </Button>
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="logo-file"
+                  className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-4 cursor-pointer hover:bg-muted/40 transition-colors text-center"
+                >
+                  <Upload className="size-5 text-muted-foreground" />
+                  <span className="text-xs font-medium">Cliquez pour importer une image (PNG, JPG, SVG, WebP)</span>
+                  <span className="text-[11px] text-muted-foreground">Max 2 Mo</span>
+                </label>
+                <input
+                  id="logo-file"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                  disabled={uploading}
+                />
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button type="submit" disabled={m.isPending || uploading}>
+              {m.isPending ? "Création…" : "Créer"}
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
