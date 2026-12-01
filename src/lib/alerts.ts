@@ -18,6 +18,7 @@ export function alertTypeFor(
 ): AlertType | null {
   switch (eventType) {
     case "signup": return "signup";
+    case "activation": return "activation";
     case "subscription_activated": return "subscription";
     case "subscription_cancelled": return "cancellation";
     case "onboarding_step":
@@ -33,11 +34,46 @@ export function isAlertEnabled(rules: { saas_id: string | null; event_type: stri
   return r ? r.enabled : true;
 }
 
-export function formatAlert(p: { saas: string; type: AlertType; channel?: string | null; step?: string | null; at: Date }) {
-  const label = ALERT_TYPES.find((t) => t.value === p.type)?.label ?? p.type;
-  const time = p.at.toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
-  const lines = [`🔔 ${p.saas} · ${label}`];
-  if (p.step) lines.push(`Étape : ${p.step}`);
-  lines.push(`Canal : ${p.channel ?? "Direct"}`, `Heure : ${time}`);
+const ALERT_HEADERS: Record<AlertType, { emoji: string; title: string }> = {
+  signup: { emoji: "🆕", title: "Nouvelle inscription" },
+  activation: { emoji: "🚀", title: "Onboarding terminé · Offre gratuite" },
+  subscription: { emoji: "💳", title: "Nouvel abonnement payant" },
+  cancellation: { emoji: "⚠️", title: "Abonnement annulé" },
+  blocked: { emoji: "🛑", title: "Blocage détecté" },
+};
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function shortUser(userId?: string | null) {
+  if (!userId) return null;
+  return userId.length > 28 ? `${userId.slice(0, 24)}…` : userId;
+}
+
+export function formatAlert(p: {
+  saas: string;
+  type: AlertType;
+  channel?: string | null;
+  step?: string | null;
+  userId?: string | null;
+  at: Date;
+}) {
+  const meta = ALERT_HEADERS[p.type];
+  const time = p.at.toLocaleString("fr-FR", {
+    timeZone: "Europe/Paris",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+  const lines = [
+    `${meta.emoji} <b>${meta.title}</b>`,
+    ``,
+    `<b>SaaS :</b> ${escapeHtml(p.saas)}`,
+  ];
+  const uid = shortUser(p.userId);
+  if (uid) lines.push(`<b>Utilisateur :</b> <code>${escapeHtml(uid)}</code>`);
+  if (p.step) lines.push(`<b>Étape :</b> ${escapeHtml(p.step)}`);
+  lines.push(`<b>Canal :</b> ${escapeHtml(p.channel ?? "Direct")}`);
+  lines.push(`<b>Heure :</b> ${escapeHtml(time)}`);
   return lines.join("\n");
 }

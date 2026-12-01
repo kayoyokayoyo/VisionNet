@@ -65,7 +65,11 @@ export const sendTelegramTest = createServerFn({ method: "POST" })
     const { loadTelegram, tgApi } = await import("@/lib/server/telegram.server");
     const tg = await loadTelegram(context.supabase);
     if (!tg?.config.chat_id) throw new Error("Aucun chat lié");
-    await tgApi(tg.config.token, "sendMessage", { chat_id: tg.config.chat_id, text: "✅ VisionNet : test réussi." });
+    await tgApi(tg.config.token, "sendMessage", {
+      chat_id: tg.config.chat_id,
+      parse_mode: "HTML",
+      text: "✅ <b>VisionNet</b> — Connexion testée avec succès.\nVous recevrez ici vos alertes en temps réel.",
+    });
     await audit(context, "telegram.test");
     return { ok: true };
   });

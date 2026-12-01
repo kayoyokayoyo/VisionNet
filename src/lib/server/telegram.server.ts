@@ -72,7 +72,16 @@ export async function notifyEvent(
     }
     await tgApi(tg.config.token, "sendMessage", {
       chat_id: tg.config.chat_id,
-      text: formatAlert({ saas: saas?.name ?? "SaaS", type, channel, step: ev.step || null, at: new Date() }),
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      text: formatAlert({
+        saas: saas?.name ?? "SaaS",
+        type,
+        channel,
+        step: ev.step || null,
+        userId: ev.external_user_id,
+        at: new Date(),
+      }),
     });
   } catch (e) {
     console.error("telegram notify failed", e instanceof Error ? e.message : e);
