@@ -8,6 +8,9 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  if (self.navigator && typeof self.navigator.clearAppBadge === "function") {
+    self.navigator.clearAppBadge().catch(() => undefined);
+  }
   const targetUrl = event.notification.data?.url || "/evenements";
 
   event.waitUntil(

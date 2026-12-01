@@ -133,8 +133,8 @@ export function usePwaNotifications(enabled: boolean) {
       ) {
         const options: NotificationOptions = {
           body,
-          icon: "/favicon.svg",
-          badge: "/favicon.svg",
+          icon: "/icon-192.png",
+          badge: "/icon-192.png",
           tag: `vn-${ev.event_type}-${ev.id}`,
           data: { url: "/evenements" },
         };

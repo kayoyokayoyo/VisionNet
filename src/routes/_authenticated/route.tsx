@@ -77,9 +77,9 @@ function AppLayout() {
           <div className="ml-auto flex items-center gap-1">
             <span className="mr-2 hidden max-w-48 truncate text-sm text-muted-foreground sm:inline">{user.email}</span>
             <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
+              variant={unreadCount === 0 && permission === "default" ? "outline" : "ghost"}
+              size={unreadCount === 0 && permission === "default" ? "sm" : "icon"}
+              className={unreadCount === 0 && permission === "default" ? "relative h-8 gap-1.5 px-2.5 text-xs" : "relative"}
               onClick={async () => {
                 if (unreadCount > 0) {
                   clearBadge();
@@ -108,13 +108,11 @@ function AppLayout() {
               }
             >
               <Bell className="size-4" />
+              {unreadCount === 0 && permission === "default" && <span>Activer</span>}
               {unreadCount > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
-              )}
-              {unreadCount === 0 && permission === "default" && (
-                <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-amber-500" />
               )}
             </Button>
             <ThemeToggle />
