@@ -124,7 +124,7 @@ function Page() {
             <h2 className="text-sm font-medium">Étape de blocage</h2>
             {blocking.totalBlocked > 0 && (
               <span className="text-xs text-muted-foreground tabular-nums">
-                {blocking.totalBlocked} non-abonné{blocking.totalBlocked > 1 ? "s" : ""}
+                {blocking.totalBlocked} bloqué{blocking.totalBlocked > 1 ? "s" : ""}
               </span>
             )}
           </div>
@@ -139,7 +139,7 @@ function Page() {
                     <div className="text-xs text-muted-foreground">Principal point d'arrêt</div>
                     <div className="truncate text-base font-semibold">{block.step}</div>
                     <div className="text-xs text-muted-foreground tabular-nums">
-                      {block.users} utilisateur{block.users > 1 ? "s" : ""} bloqué{block.users > 1 ? "s" : ""} · {block.pct}% des non-abonnés
+                      {block.users} utilisateur{block.users > 1 ? "s" : ""} bloqué{block.users > 1 ? "s" : ""} · {block.pct}% des bloqués
                     </div>
                   </div>
                 </div>

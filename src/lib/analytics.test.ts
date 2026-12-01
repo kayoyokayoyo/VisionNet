@@ -20,6 +20,14 @@ describe("analytics", () => {
     const b = blockingStep("s1", [ev("a", "signup"), ev("a", "onboarding_step", "profil"), ev("b", "signup"), ev("b", "onboarding_step", "profil"), ev("c", "signup")]);
     expect(b).toEqual({ step: "profil", users: 2 });
   });
+  it("excludes activated free-plan users from blocking step", () => {
+    const b = blockingStep("s1", [
+      ev("a", "signup"),
+      ev("a", "onboarding_step", "profil"),
+      ev("a", "activation"),
+    ]);
+    expect(b).toBeNull();
+  });
   it("sankey builds unique nodes, accurate flow links and per-source summaries", () => {
     const links = [
       { id: "l1", saas_id: "s1", channel: "facebook", name: "FB" },

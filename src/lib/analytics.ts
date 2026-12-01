@@ -69,7 +69,16 @@ export function funnel(saasId: string, links: LinkMeta[], clicks: ClickRow[], ev
   ];
 }
 
-/** Breakdown of last-reached steps among signed-up users who never subscribed. */
+/** A user is considered blocked only if they signed up, never activated (free plan) and never subscribed. */
+export function isUserBlocked(events: EventRow[]) {
+  return (
+    events.some((e) => e.event_type === "signup") &&
+    !events.some((e) => e.event_type === "activation") &&
+    !events.some((e) => e.event_type === "subscription_activated")
+  );
+}
+
+/** Breakdown of last-reached steps among signed-up users who stopped before activation or subscription. */
 export function blockingBreakdown(saasId: string, events: EventRow[]) {
   const byUser = new Map<string, EventRow[]>();
   for (const e of events) {
@@ -81,8 +90,7 @@ export function blockingBreakdown(saasId: string, events: EventRow[]) {
   const counts = new Map<string, number>();
   let totalBlocked = 0;
   for (const evs of byUser.values()) {
-    if (!evs.some((e) => e.event_type === "signup")) continue;
-    if (evs.some((e) => e.event_type === "subscription_activated")) continue;
+    if (!isUserBlocked(evs)) continue;
     totalBlocked++;
     const steps = evs
       .filter((e) => e.event_type === "onboarding_step" && e.step)

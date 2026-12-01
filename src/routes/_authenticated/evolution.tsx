@@ -17,7 +17,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useIsMobile } from "@/hooks/use-mobile";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
-import { userJourneys, type Journey } from "@/lib/analytics";
+import { isUserBlocked, userJourneys, type Journey } from "@/lib/analytics";
 import { channelLabel } from "@/lib/channels";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,11 @@ const EVENT_DOT: Record<string, string> = {
 
 function stageBadge(j: Journey) {
   if (j.cancelled) return <StatusBadge tone="danger">Annulé</StatusBadge>;
-  const tone = j.stage === 3 ? "success" : j.stage === 2 ? "warning" : "primary";
+  if (j.stage === 3) return <StatusBadge tone="success">Abonné</StatusBadge>;
+  if (j.events.some((e) => e.event_type === "activation")) {
+    return <StatusBadge tone="primary">Offre gratuite</StatusBadge>;
+  }
+  const tone = j.stage === 2 ? "warning" : "primary";
   return <StatusBadge tone={tone}>{STAGES[j.stage]}</StatusBadge>;
 }
 
@@ -139,10 +143,9 @@ function Page() {
         if (stage === "cancelled") { if (!j.cancelled) return false; }
         else if (j.cancelled || String(j.stage) !== stage) return false;
       }
-      // Blocking step filter: user signed up, never subscribed, last step = that step
+      // Blocking step filter: user signed up, never activated/subscribed, last step = that step
       if (activeBlockingFilter) {
-        if (j.stage === 3 || j.cancelled) return false; // subscribed or cancelled = not "blocked"
-        if (j.stage < 1) return false; // never signed up
+        if (j.cancelled || !isUserBlocked(j.events)) return false;
         const lastStep = (() => {
           const steps = j.events
             .filter((e) => e.event_type === "onboarding_step" && e.step)
