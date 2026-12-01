@@ -226,11 +226,11 @@ Structure JSON du corps de la requête :
   "vn_ref": "code_ref_ou_null",
   "visitor_id": "vid_ou_null",
   "step": "nom_etape_si_onboarding",
-  "metadata": { ... }
+  "metadata": { "name": "Nom utilisateur (optionnel)" }
 }
 
 5. ÉVÉNEMENTS CLÉS À TRANSMETTRE
-- 'signup' : Immédiatement après la création réussie du compte.
+- 'signup' : Immédiatement après la création réussie du compte (ajoutez metadata: { name } pour afficher le nom dans VisionNet et Telegram).
 - 'onboarding_step' : À chaque étape complétée (ex: step: "profile_setup").
 - 'activation' : Dès la première action concrète d'utilisation du produit.
 - 'subscription_activated' : Dans votre webhook de paiement Stripe / PayPal dès validation d'un abonnement.
@@ -326,6 +326,9 @@ const visitorId = window.VisionNet?.getVisitorId() ?? null;
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground">
+            Astuce : vous pouvez inclure <code className="font-mono">metadata: &#123; name: "Nom" &#125;</code> (notamment sur <code className="font-mono">signup</code>) pour afficher le nom de l'utilisateur à la place de son ID dans <strong>Évolution</strong> et les alertes <strong>Telegram</strong>.
+          </p>
         </Section>
 
         <Section title="5. Réponses HTTP et codes d'erreur">
@@ -337,6 +340,9 @@ const visitorId = window.VisionNet?.getVisitorId() ?? null;
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground">
+            Astuce : vous pouvez inclure <code className="font-mono">metadata: &#123; name: "Nom" &#125;</code> (notamment sur <code className="font-mono">signup</code>) pour afficher le nom de l'utilisateur à la place de son ID dans <strong>Évolution</strong> et les alertes <strong>Telegram</strong>.
+          </p>
         </Section>
 
         <Section title="6. Prompt d'intégration pour développeur / IA">
