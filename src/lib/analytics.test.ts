@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockingStep, funnel, kpis, sankey, type EventRow } from "./analytics";
+import { blockingStep, funnel, kpis, sankey, userJourneys, type EventRow } from "./analytics";
 
 const ev = (u: string, t: string, step = "", link: string | null = "l1"): EventRow =>
   ({ saas_id: "s1", link_id: link, event_type: t, external_user_id: u, step, created_at: new Date().toISOString() });
@@ -50,5 +50,16 @@ describe("analytics", () => {
     const wa = flow.sources?.find((s) => s.name === "whatsapp");
     expect(fb).toMatchObject({ visits: 2, signups: 1, activated: 1, paid: 1, cancelled: 0 });
     expect(wa).toMatchObject({ visits: 1, signups: 0, activated: 0, paid: 0, cancelled: 0 });
+  });
+  it("userJourneys extracts userName and userEmail from event metadata", () => {
+    const journeys = userJourneys(
+      [],
+      [{ ...ev("u_123", "signup"), metadata: { name: "Jean Dupont", email: "jean@example.com" } }],
+    );
+    expect(journeys[0]).toMatchObject({
+      userId: "u_123",
+      userName: "Jean Dupont",
+      userEmail: "jean@example.com",
+    });
   });
 });

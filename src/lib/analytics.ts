@@ -4,6 +4,7 @@ export type ClickRow = { link_id: string | null; saas_id?: string | null; create
 export type EventRow = {
   saas_id: string; link_id: string | null; event_type: string;
   external_user_id: string; step: string; created_at: string;
+  metadata?: Record<string, unknown> | null;
 };
 export type LinkMeta = { id: string; saas_id: string; channel: string; name: string };
 
@@ -291,9 +292,20 @@ export function sankey(
 
 export type JourneyStage = 0 | 1 | 2 | 3;
 export type Journey = {
-  userId: string; saasId: string; channel: string | null; stage: JourneyStage; cancelled: boolean;
+  userId: string; userName?: string | null; userEmail?: string | null;
+  saasId: string; channel: string | null; stage: JourneyStage; cancelled: boolean;
   firstAt: string; lastAt: string; events: EventRow[];
 };
+
+function readMetaStr(meta: Record<string, unknown> | null | undefined, keys: string[]): string | null {
+  if (!meta || typeof meta !== "object") return null;
+  for (const k of keys) {
+    const v = meta[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+}
+
 /** One journey per (SaaS, external user): events sorted, furthest stage reached (1 signup, 2 onboarding, 3 subscribed). */
 export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
   const linkCh = new Map(links.map((l) => [l.id, l.channel]));
@@ -301,8 +313,12 @@ export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
   for (const e of [...events].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const k = `${e.saas_id}:${e.external_user_id}`;
     let j = map.get(k);
-    if (!j) { j = { userId: e.external_user_id, saasId: e.saas_id, channel: null, stage: 0, cancelled: false, firstAt: e.created_at, lastAt: e.created_at, events: [] }; map.set(k, j); }
+    if (!j) { j = { userId: e.external_user_id, userName: null, userEmail: null, saasId: e.saas_id, channel: null, stage: 0, cancelled: false, firstAt: e.created_at, lastAt: e.created_at, events: [] }; map.set(k, j); }
     j.events.push(e);
+    const metaName = readMetaStr(e.metadata, ["name", "full_name", "user_name", "username", "display_name"]);
+    if (metaName) j.userName = metaName;
+    const metaEmail = readMetaStr(e.metadata, ["email", "user_email"]);
+    if (metaEmail) j.userEmail = metaEmail;
     const channel = e.link_id ? linkCh.get(e.link_id) ?? "unknown" : "unknown";
     if (!j.channel || j.channel === "unknown" || j.channel === "invalid") j.channel = channel;
     const st: JourneyStage = e.event_type === "subscription_activated" ? 3 : e.event_type === "onboarding_step" || e.event_type === "activation" ? 2 : e.event_type === "signup" ? 1 : 0;

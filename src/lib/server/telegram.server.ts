@@ -70,6 +70,13 @@ export async function notifyEvent(
       const { channelLabel } = await import("@/lib/channels");
       channel = link ? channelLabel(link.channel) : null;
     }
+    const meta = ev.metadata ?? {};
+    const displayName =
+      (typeof meta["name"] === "string" && meta["name"].trim()) ||
+      (typeof meta["full_name"] === "string" && meta["full_name"].trim()) ||
+      (typeof meta["user_name"] === "string" && meta["user_name"].trim()) ||
+      (typeof meta["email"] === "string" && meta["email"].trim()) ||
+      null;
     await tgApi(tg.config.token, "sendMessage", {
       chat_id: tg.config.chat_id,
       parse_mode: "HTML",
@@ -79,7 +86,7 @@ export async function notifyEvent(
         type,
         channel,
         step: ev.step || null,
-        userId: ev.external_user_id,
+        userId: displayName ?? ev.external_user_id,
         at: new Date(),
       }),
     });

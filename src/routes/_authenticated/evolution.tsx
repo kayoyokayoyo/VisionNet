@@ -154,7 +154,11 @@ function Page() {
         })();
         if (lastStep !== activeBlockingFilter) return false;
       }
-      return j.userId.toLowerCase().includes(term);
+      return (
+        j.userId.toLowerCase().includes(term) ||
+        (j.userName?.toLowerCase().includes(term) ?? false) ||
+        (j.userEmail?.toLowerCase().includes(term) ?? false)
+      );
     });
   }, [journeys, saasId, channel, stage, search, activeBlockingFilter]);
 
@@ -256,13 +260,13 @@ function Page() {
         />
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="relative col-span-2 sm:col-span-1">
+      <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher un ID utilisateur"
+            placeholder="Rechercher par nom ou ID…"
             aria-label="Rechercher un utilisateur"
             className="pl-9"
           />
@@ -312,17 +316,18 @@ function Page() {
               <EmptyState icon={UserRound} title="Aucun utilisateur sur cette période" />
             </div>
           ) : (
-            <ul className="max-h-[38rem] divide-y overflow-y-auto">
+            <ul className="max-h-[65vh] divide-y overflow-y-auto lg:max-h-[calc(100vh-20rem)]">
               {list.map((j) => {
                 const step = lastStepOf(j);
                 const isSelected = selected === keyOf(j);
+                const label = j.userName || j.userEmail || j.userId;
                 return (
                   <li key={keyOf(j)}>
                     <button
                       type="button"
                       onClick={() => setSelected(keyOf(j))}
                       className={cn(
-                        "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60",
+                        "flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/60 sm:px-4",
                         isSelected && "bg-muted",
                       )}
                     >
@@ -332,11 +337,11 @@ function Page() {
                           avatarTone(j),
                         )}
                       >
-                        {initials(j.userId)}
+                        {initials(label)}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-medium">{j.userId}</span>
+                          <span className="truncate text-sm font-medium">{label}</span>
                           {stageBadge(j)}
                         </div>
                         <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -376,19 +381,24 @@ function Page() {
 
         {isMobile ? (
           <Sheet open={!!current} onOpenChange={(o) => !o && setSelected(null)}>
-            <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
-              <SheetHeader>
-                <SheetTitle className="truncate">{current?.userId}</SheetTitle>
+            <SheetContent side="bottom" className="max-h-[88vh] overflow-y-auto rounded-t-2xl">
+              <SheetHeader className="border-b pb-3 text-left">
+                <div className="flex items-center justify-between gap-2 pr-8">
+                  <SheetTitle className="truncate">
+                    {current ? current.userName || current.userEmail || current.userId : ""}
+                  </SheetTitle>
+                  {current ? stageBadge(current) : null}
+                </div>
               </SheetHeader>
               {current ? (
-                <div className="px-4 pb-6">
+                <div className="px-4 pt-3 pb-6">
                   <Detail j={current} saas={saasName.get(current.saasId)} />
                 </div>
               ) : null}
             </SheetContent>
           </Sheet>
         ) : (
-          <Card className="min-w-0 p-6">
+          <Card className="min-w-0 p-6 lg:sticky lg:top-20 lg:self-start">
             {current ? (
               <Detail j={current} saas={saasName.get(current.saasId)} showHeader />
             ) : (
@@ -460,6 +470,8 @@ function Detail({
     }
   };
 
+  const displayName = j.userName || j.userEmail || j.userId;
+
   return (
     <div className="space-y-6">
       {showHeader && (
@@ -471,11 +483,11 @@ function Detail({
                 avatarTone(j),
               )}
             >
-              {initials(j.userId)}
+              {initials(displayName)}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="truncate text-base font-semibold">{j.userId}</h2>
+                <h2 className="truncate text-base font-semibold">{displayName}</h2>
                 <Button
                   type="button"
                   variant="ghost"
@@ -483,11 +495,18 @@ function Detail({
                   className="size-6 shrink-0 text-muted-foreground"
                   onClick={copyId}
                   aria-label="Copier l'identifiant"
+                  title={`Copier l'ID : ${j.userId}`}
                 >
                   {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="truncate text-xs text-muted-foreground">
+                {j.userName || j.userEmail ? (
+                  <>
+                    {j.userEmail && j.userName ? `${j.userEmail} · ` : ""}
+                    <span className="font-mono">ID: {j.userId}</span> ·{" "}
+                  </>
+                ) : null}
                 Première activité {formatDistanceToNow(new Date(j.firstAt), { locale: fr, addSuffix: true })}
               </p>
             </div>

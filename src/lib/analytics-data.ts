@@ -18,7 +18,7 @@ export async function loadAnalytics(from: Date, to: Date) {
     all<LinkMeta>((a, b) => supabase.from("tracking_links").select("id, saas_id, channel, name").range(a, b)),
     all<{ id: string; name: string }>((a, b) => supabase.from("saas").select("id, name").order("name").range(a, b)),
     all<ClickRow>((a, b) => supabase.from("visits_unified").select("link_id, saas_id, created_at").gte("created_at", f).lte("created_at", t).range(a, b)),
-    all<EventRow>((a, b) => supabase.from("events").select("saas_id, link_id, event_type, external_user_id, step, created_at").neq("event_type", "visit").gte("created_at", f).lte("created_at", t).order("created_at").range(a, b)),
+    all<EventRow>((a, b) => supabase.from("events").select("saas_id, link_id, event_type, external_user_id, step, metadata, created_at").neq("event_type", "visit").gte("created_at", f).lte("created_at", t).order("created_at").range(a, b)),
   ]);
   return { links, saas, clicks, events };
 }
