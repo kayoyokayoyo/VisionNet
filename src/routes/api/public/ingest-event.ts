@@ -98,7 +98,10 @@ export const Route = createFileRoute("/api/public/ingest-event")({
         if (error) return json(500, { error: "storage_error" });
 
         const nowIso = new Date().toISOString();
-        await supabaseAdmin.from("saas").update({ last_event_at: nowIso, last_server_event_at: nowIso }).eq("id", saas.id);
+        await supabaseAdmin
+          .from("saas")
+          .update({ last_event_at: nowIso, last_server_event_at: nowIso, last_error: null, last_error_at: null })
+          .eq("id", saas.id);
         const duplicate = !inserted || inserted.length === 0;
         if (!duplicate && !p.metadata?.["vn_test"]) {
           const { notifyEvent } = await import("@/lib/server/telegram.server");

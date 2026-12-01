@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Boxes, KeyRound, ListChecks, Play, Plus, Trash2, Upload, X } from "lucide-react";
+import { Boxes, KeyRound, ListChecks, Pencil, Play, Plus, Trash2, Upload, X } from "lucide-react";
 import { ConnectionChecklist } from "@/components/app/connection-checklist";
 import { WebhookSandboxDialog } from "@/components/app/webhook-sandbox-dialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { TRACKING_ORIGIN } from "@/lib/tracking-config";
-import { createSaas, deleteSaas, regenerateSaasCredentials, saasInput } from "@/lib/saas.functions";
+import { clearSaasError, createSaas, deleteSaas, regenerateSaasCredentials, saasInput, updateSaas } from "@/lib/saas.functions";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/empty-state";
 import { StatusBadge } from "@/components/app/status-badge";
@@ -57,11 +57,13 @@ function connectionStatus(last: string | null) {
 }
 
 type Secrets = { name: string; webhookSecret: string; siteId: string; publicKey: string };
+type EditableSaas = { id: string; name: string; url: string; logo_url: string | null };
 
 function Page() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery(saasListQuery);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<EditableSaas | null>(null);
   const [secrets, setSecrets] = useState<Secrets | null>(null);
   const [checkId, setCheckId] = useState<string | null>(null);
   const [sandboxSaas, setSandboxSaas] = useState<{ id: string; name: string; site_id: string | null } | null>(null);
@@ -69,6 +71,11 @@ function Page() {
   const regen = useMutation({
     mutationFn: (s: { id: string; name: string }) => regenerateSaasCredentials({ data: { id: s.id } }).then((r) => ({ ...r, name: s.name })),
     onSuccess: (r) => { setSecrets(r); qc.invalidateQueries({ queryKey: ["saas"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const clearErr = useMutation({
+    mutationFn: (id: string) => clearSaasError({ data: { id } }),
+    onSuccess: () => { toast.success("Erreur effacée"); qc.invalidateQueries({ queryKey: ["saas"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
   const del = useMutation({
@@ -91,7 +98,7 @@ function Page() {
             const st = connectionStatus(s.last_event_at);
             return (
               <Card key={s.id} className="min-w-0 gap-4 p-4 sm:p-5">
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
                   {s.logo_url ? (
                     <img src={s.logo_url} alt="" className="size-10 rounded-lg border object-cover" />
                   ) : (
@@ -101,13 +108,37 @@ function Page() {
                     <div className="truncate font-medium">{s.name}</div>
                     <a href={s.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-muted-foreground hover:underline">{s.url.replace(/^https?:\/\//, "")}</a>
                   </div>
-                  <div className="col-span-2"><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                    onClick={() => setEditing({ id: s.id, name: s.name, url: s.url, logo_url: s.logo_url })}
+                    aria-label={`Modifier ${s.name}`}
+                    title="Modifier le SaaS"
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                  <div className="col-span-3"><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
                 </div>
                 <div className="space-y-1 text-xs text-muted-foreground">
                   <div>Site : <code className="break-all font-mono">{s.site_id}</code></div>
                   <div>Dernier événement : {s.last_event_at ? formatDistanceToNow(new Date(s.last_event_at), { addSuffix: true, locale: fr }) : "—"}</div>
                 </div>
-                {s.last_error ? <div className="break-words rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">Dernière erreur : {s.last_error}</div> : null}
+                {s.last_error ? (
+                  <div className="flex items-start justify-between gap-2 rounded-md bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
+                    <span className="min-w-0 break-words">Dernière erreur : {s.last_error}</span>
+                    <button
+                      type="button"
+                      onClick={() => clearErr.mutate(s.id)}
+                      disabled={clearErr.isPending}
+                      aria-label="Effacer l'erreur"
+                      title="Effacer cette erreur"
+                      className="shrink-0 rounded p-0.5 text-destructive/80 transition-colors hover:bg-destructive/15 hover:text-destructive"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="sm" onClick={() => setCheckId(s.id)}>
                     <ListChecks className="size-4" />Connexion
@@ -137,7 +168,18 @@ function Page() {
         </div>
       )}
 
-      <AddSaasDialog open={open} onOpenChange={setOpen} onCreated={(s) => { setSecrets(s); qc.invalidateQueries({ queryKey: ["saas"] }); }} />
+      <SaasFormDialog
+        open={open || !!editing}
+        editing={editing}
+        onOpenChange={(o) => {
+          if (!o) {
+            setOpen(false);
+            setEditing(null);
+          }
+        }}
+        onCreated={(s) => { setSecrets(s); qc.invalidateQueries({ queryKey: ["saas"] }); }}
+        onUpdated={() => { setEditing(null); qc.invalidateQueries({ queryKey: ["saas"] }); }}
+      />
       <SecretsDialog secrets={secrets} onClose={() => setSecrets(null)} />
       <ConnectionChecklist saas={data?.find((x) => x.id === checkId) ?? null} onClose={() => setCheckId(null)} />
       <WebhookSandboxDialog saas={sandboxSaas} onClose={() => setSandboxSaas(null)} />
@@ -145,15 +187,43 @@ function Page() {
   );
 }
 
-function AddSaasDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (s: Secrets) => void }) {
+function SaasFormDialog({
+  open,
+  editing,
+  onOpenChange,
+  onCreated,
+  onUpdated,
+}: {
+  open: boolean;
+  editing: EditableSaas | null;
+  onOpenChange: (o: boolean) => void;
+  onCreated: (s: Secrets) => void;
+  onUpdated: () => void;
+}) {
   const [form, setForm] = useState({ name: "", url: "", logo_url: "" });
   const [uploading, setUploading] = useState(false);
 
-  const m = useMutation({
+  useEffect(() => {
+    if (editing) {
+      setForm({ name: editing.name, url: editing.url, logo_url: editing.logo_url ?? "" });
+    } else if (open) {
+      setForm({ name: "", url: "", logo_url: "" });
+    }
+  }, [editing, open]);
+
+  const createMut = useMutation({
     mutationFn: (v: typeof form) => createSaas({ data: v }).then((r) => ({ ...r, name: v.name })),
     onSuccess: (r) => { onOpenChange(false); setForm({ name: "", url: "", logo_url: "" }); onCreated(r); },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  const updateMut = useMutation({
+    mutationFn: (v: typeof form & { id: string }) => updateSaas({ data: v }),
+    onSuccess: () => { toast.success("SaaS mis à jour"); onOpenChange(false); onUpdated(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const isPending = createMut.isPending || updateMut.isPending;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -229,13 +299,17 @@ function AddSaasDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
       else toast.error(issue?.message ?? "Champs invalides");
       return;
     }
-    m.mutate(form);
+    if (editing) {
+      updateMut.mutate({ ...form, id: editing.id });
+    } else {
+      createMut.mutate(form);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Nouveau SaaS</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{editing ? "Modifier le SaaS" : "Nouveau SaaS"}</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="n">Nom</Label>
@@ -281,8 +355,8 @@ function AddSaasDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
           </div>
 
           <DialogFooter>
-            <Button type="submit" disabled={m.isPending || uploading}>
-              {m.isPending ? "Création…" : "Créer"}
+            <Button type="submit" disabled={isPending || uploading}>
+              {isPending ? (editing ? "Enregistrement…" : "Création…") : (editing ? "Enregistrer" : "Créer")}
             </Button>
           </DialogFooter>
         </form>

@@ -45,6 +45,31 @@ export const regenerateSaasCredentials = createServerFn({ method: "POST" })
     return { webhookSecret: creds.webhookSecret, siteId: row.site_id ?? "", publicKey: row.public_key ?? "" };
   });
 
+export const updateSaas = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => saasInput.extend({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("saas")
+      .update({ name: data.name, url: data.url, logo_url: data.logo_url || null })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await context.supabase.from("audit_logs").insert({ user_id: context.userId, action: "saas.update", details: { saas_id: data.id, name: data.name, url: data.url } });
+    return { ok: true };
+  });
+
+export const clearSaasError = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("saas")
+      .update({ last_error: null, last_error_at: null })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const deleteSaas = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
