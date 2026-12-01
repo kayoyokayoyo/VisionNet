@@ -306,6 +306,10 @@ function readMetaStr(meta: Record<string, unknown> | null | undefined, keys: str
   return null;
 }
 
+export function eventUserName(meta: Record<string, unknown> | null | undefined): string | null {
+  return readMetaStr(meta, ["name", "full_name", "user_name", "username", "display_name"]);
+}
+
 /** One journey per (SaaS, external user): events sorted, furthest stage reached (1 signup, 2 onboarding, 3 subscribed). */
 export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
   const linkCh = new Map(links.map((l) => [l.id, l.channel]));
@@ -315,7 +319,7 @@ export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
     let j = map.get(k);
     if (!j) { j = { userId: e.external_user_id, userName: null, userEmail: null, saasId: e.saas_id, channel: null, stage: 0, cancelled: false, firstAt: e.created_at, lastAt: e.created_at, events: [] }; map.set(k, j); }
     j.events.push(e);
-    const metaName = readMetaStr(e.metadata, ["name", "full_name", "user_name", "username", "display_name"]);
+    const metaName = eventUserName(e.metadata);
     if (metaName) j.userName = metaName;
     const metaEmail = readMetaStr(e.metadata, ["email", "user_email"]);
     if (metaEmail) j.userEmail = metaEmail;

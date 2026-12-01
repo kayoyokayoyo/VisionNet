@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
-import { channelStats, dailySeries, kpis } from "@/lib/analytics";
+import { channelStats, dailySeries, eventUserName, kpis } from "@/lib/analytics";
 import { channelLabel } from "@/lib/channels";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -90,6 +90,15 @@ function Page() {
   const series = d ? dailySeries(from, to, scopedClicks, scopedEvents) : [];
   const sources = d ? channelStats(scopedLinks, scopedClicks, scopedEvents).slice(0, 5) : [];
   const saasName = useMemo(() => new Map(d?.saas.map((s) => [s.id, s.name])), [d]);
+  const userNames = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!d) return map;
+    for (const e of d.events) {
+      const name = eventUserName(e.metadata);
+      if (name) map.set(`${e.saas_id}:${e.external_user_id}`, name);
+    }
+    return map;
+  }, [d]);
   const recent = useMemo(() => [...scopedEvents].reverse().slice(0, 6), [scopedEvents]);
 
   return (
@@ -234,7 +243,7 @@ function Page() {
                       {e.step ? <span className="font-normal text-muted-foreground"> · {e.step}</span> : null}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {e.external_user_id} · {formatDistanceToNow(new Date(e.created_at), { locale: fr, addSuffix: true })}
+                      {userNames.get(`${e.saas_id}:${e.external_user_id}`) ?? e.external_user_id} · {formatDistanceToNow(new Date(e.created_at), { locale: fr, addSuffix: true })}
                     </div>
                   </div>
                   <StatusBadge tone={EVENT_TONE[e.event_type] ?? "neutral"}>

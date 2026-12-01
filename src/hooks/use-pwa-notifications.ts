@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { eventUserName } from "@/lib/analytics";
 
 const STORAGE_KEY = "vn_unread_count";
 const POLL_MS = 15000;
@@ -11,6 +12,7 @@ type EventNotif = {
   event_type: string;
   external_user_id: string;
   step: string;
+  metadata?: Record<string, unknown> | null;
   created_at: string;
 };
 
@@ -50,6 +52,7 @@ export function usePwaNotifications(enabled: boolean) {
   const seenIdsRef = useRef<Set<string>>(new Set());
   const lastCheckedRef = useRef<string>(new Date().toISOString());
   const saasNamesRef = useRef<Map<string, string>>(new Map());
+  const userNamesRef = useRef<Map<string, string>>(new Map());
 
   // Keep localStorage + PWA App Badge in sync with unreadCount
   useEffect(() => {
@@ -104,15 +107,23 @@ export function usePwaNotifications(enabled: boolean) {
         lastCheckedRef.current = ev.created_at;
       }
 
+      const uKey = `${ev.saas_id}:${ev.external_user_id}`;
+      const metaName = eventUserName(ev.metadata);
+      if (metaName) {
+        userNamesRef.current.set(uKey, metaName);
+      }
+
       const meta = EVENT_TITLES[ev.event_type];
       if (!meta) return;
 
       const saasName = saasNamesRef.current.get(ev.saas_id) ?? "VisionNet";
-      const shortUser =
-        ev.external_user_id.length > 20
+      const knownName = metaName ?? userNamesRef.current.get(uKey);
+      const userLabel =
+        knownName ??
+        (ev.external_user_id.length > 20
           ? `${ev.external_user_id.slice(0, 16)}…`
-          : ev.external_user_id;
-      const body = `${saasName} · ${shortUser}${ev.step ? ` (${ev.step})` : ""}`;
+          : ev.external_user_id);
+      const body = `${saasName} · ${userLabel}${ev.step ? ` (${ev.step})` : ""}`;
 
       setUnreadCount((c) => c + 1);
 
@@ -163,13 +174,13 @@ export function usePwaNotifications(enabled: boolean) {
     const poll = async () => {
       const { data } = await supabase
         .from("events")
-        .select("id, saas_id, event_type, external_user_id, step, created_at")
+        .select("id, saas_id, event_type, external_user_id, step, metadata, created_at")
         .in("event_type", ["signup", "activation", "subscription_activated", "subscription_cancelled"])
         .gt("created_at", lastCheckedRef.current)
         .order("created_at", { ascending: true })
         .limit(20);
       if (data) {
-        for (const ev of data) handleNewEvent(ev);
+        for (const ev of data) handleNewEvent(ev as EventNotif);
       }
     };
     const interval = setInterval(poll, POLL_MS);

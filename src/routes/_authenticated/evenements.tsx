@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
+import { eventUserName } from "@/lib/analytics";
 import { channelLabel } from "@/lib/channels";
 
 export const Route = createFileRoute("/_authenticated/evenements")({
@@ -47,6 +48,14 @@ const EVENT_TONE: Record<string, "primary" | "success" | "warning" | "danger" | 
   subscription_cancelled: "danger",
 };
 
+const EVENT_DETAIL: Record<string, string> = {
+  signup: "Compte créé",
+  onboarding_step: "Étape complétée",
+  activation: "Onboarding terminé",
+  subscription_activated: "Abonnement activé",
+  subscription_cancelled: "Abonnement annulé",
+};
+
 const PAGE_SIZE = 50;
 
 function Page() {
@@ -65,6 +74,15 @@ function Page() {
 
   const saasName = useMemo(() => new Map(d?.saas.map((s) => [s.id, s.name])), [d]);
   const linkChannel = useMemo(() => new Map(d?.links.map((l) => [l.id, l.channel])), [d]);
+  const userNames = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!d) return map;
+    for (const e of d.events) {
+      const name = eventUserName(e.metadata);
+      if (name) map.set(`${e.saas_id}:${e.external_user_id}`, name);
+    }
+    return map;
+  }, [d]);
 
   const filtered = useMemo(() => {
     if (!d) return [];
@@ -76,13 +94,15 @@ function Page() {
         if (eventType !== "all" && e.event_type !== eventType) return false;
         if (!term) return true;
         const sName = (saasName.get(e.saas_id) ?? "").toLowerCase();
+        const uName = (userNames.get(`${e.saas_id}:${e.external_user_id}`) ?? "").toLowerCase();
         return (
+          uName.includes(term) ||
           e.external_user_id.toLowerCase().includes(term) ||
           (e.step ?? "").toLowerCase().includes(term) ||
           sName.includes(term)
         );
       });
-  }, [d, saasId, eventType, search, saasName]);
+  }, [d, saasId, eventType, search, saasName, userNames]);
 
   const visible = filtered.slice(0, limit);
   const signupsCount = filtered.filter((e) => e.event_type === "signup").length;
@@ -194,6 +214,8 @@ function Page() {
                 <tbody className="divide-y">
                   {visible.map((e, i) => {
                     const ch = e.link_id ? linkChannel.get(e.link_id) : undefined;
+                    const uName = userNames.get(`${e.saas_id}:${e.external_user_id}`);
+                    const detail = e.step || EVENT_DETAIL[e.event_type] || "—";
                     return (
                       <tr key={`${e.saas_id}-${e.external_user_id}-${e.created_at}-${i}`} className="hover:bg-muted/30">
                         <td className="px-4 py-3 whitespace-nowrap">
@@ -204,11 +226,18 @@ function Page() {
                         <td className="px-4 py-3 font-medium whitespace-nowrap">
                           {saasName.get(e.saas_id) ?? "SaaS"}
                         </td>
-                        <td className="max-w-[180px] truncate px-4 py-3 font-mono text-xs text-muted-foreground">
-                          {e.external_user_id}
+                        <td className="max-w-[200px] px-4 py-3">
+                          {uName ? (
+                            <div className="min-w-0">
+                              <div className="truncate font-medium">{uName}</div>
+                              <div className="truncate font-mono text-[11px] text-muted-foreground">{e.external_user_id}</div>
+                            </div>
+                          ) : (
+                            <span className="block truncate font-mono text-xs text-muted-foreground">{e.external_user_id}</span>
+                          )}
                         </td>
-                        <td className="max-w-[200px] truncate px-4 py-3 text-muted-foreground">
-                          {e.step || "—"}
+                        <td className="max-w-[220px] truncate px-4 py-3 text-muted-foreground">
+                          {detail}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                           {ch ? channelLabel(ch) : "Direct"}
