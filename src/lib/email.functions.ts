@@ -62,12 +62,14 @@ export const saveEmailConfig = createServerFn({ method: "POST" })
     }
     const aiKey = data.aiApiKey?.trim() || existing?.config.ai_api_key || undefined;
 
+    const smtpSecure = data.smtpPort === 465 ? true : data.smtpPort === 587 ? false : data.smtpSecure;
+
     const saved = await saveEmailIntegration(
       context.supabase,
       {
         smtp_host: data.smtpHost,
         smtp_port: data.smtpPort,
-        smtp_secure: data.smtpSecure,
+        smtp_secure: smtpSecure,
         smtp_user: data.smtpUser,
         smtp_pass: smtpPass,
         from_email: data.fromEmail,

@@ -81,10 +81,12 @@ export async function sendSmtpEmail(opts: {
   attachmentFilename: string;
   attachmentHtml: string;
 }) {
+  const useSecure = opts.port === 465 ? true : opts.port === 587 ? false : opts.secure;
   const transporter = nodemailer.createTransport({
     host: opts.host,
     port: opts.port,
-    secure: opts.secure,
+    secure: useSecure,
+    requireTLS: opts.port === 587,
     auth: {
       user: opts.user,
       pass: opts.pass,
