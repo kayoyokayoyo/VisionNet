@@ -123,6 +123,13 @@ export const simulateWebhook = createServerFn({ method: "POST" })
       let resJson = null;
       try { resJson = JSON.parse(resText); } catch {}
 
+      // Remove the sandbox test event so it never pollutes real stats
+      await supabaseAdmin
+        .from("events")
+        .delete()
+        .eq("saas_id", saas.id)
+        .eq("external_user_id", data.externalUserId);
+
       return {
         ok: res.ok,
         status: res.status,

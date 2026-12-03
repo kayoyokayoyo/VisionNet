@@ -59,22 +59,22 @@ export function WebhookSandboxDialog({
 
   return (
     <Dialog open={!!saas} onOpenChange={(o) => { if (!o) { setResult(null); onClose(); } }}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-2xl overflow-y-auto overflow-x-hidden p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <span>Bac à sable Webhooks · {saas?.name}</span>
+          <DialogTitle className="flex items-center gap-2 pr-6 text-left">
+            <span className="truncate">Bac à sable Webhooks · {saas?.name}</span>
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-left">
             Simulez l'envoi d'un événement serveur signé en temps réel avec calcul automatique de la signature HMAC-SHA256.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 pt-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+        <div className="min-w-0 space-y-4 pt-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1.5">
               <Label>Type d'événement</Label>
               <Select value={eventType} onValueChange={(v) => setEventType(v as EventType)}>
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -150,31 +150,37 @@ export function WebhookSandboxDialog({
           </Button>
 
           {result && (
-            <div className="mt-4 space-y-3 rounded-lg border bg-muted/30 p-4 text-xs font-mono">
-              <div className="flex items-center justify-between pb-2 border-b">
+            <div className="mt-4 min-w-0 space-y-3 rounded-lg border bg-muted/30 p-3 text-xs sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
                 <span className="font-semibold text-foreground">Résultat de la requête</span>
-                <span className={`inline-flex items-center gap-1 font-bold ${result.ok ? "text-green-600 dark:text-green-400" : "text-destructive"}`}>
+                <span className={`inline-flex items-center gap-1 font-mono font-bold ${result.ok ? "text-green-600 dark:text-green-400" : "text-destructive"}`}>
                   {result.ok ? <CheckCircle2 className="size-3.5" /> : <AlertCircle className="size-3.5" />}
                   HTTP {result.status}
                 </span>
               </div>
 
+              {result.ok && (
+                <p className="text-[11px] text-muted-foreground">
+                  Événement de test vérifié sans impacter vos statistiques réelles.
+                </p>
+              )}
+
               {result.request && (
-                <div className="space-y-1">
-                  <div className="text-muted-foreground font-semibold">En-têtes générés :</div>
-                  <pre className="p-2 rounded bg-background/80 overflow-x-auto text-[11px]">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="font-medium text-muted-foreground">En-têtes générés :</div>
+                  <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-background/80 p-2.5 font-mono text-[11px] leading-relaxed">
                     {JSON.stringify(result.request.headers, null, 2)}
                   </pre>
-                  <div className="text-muted-foreground font-semibold pt-1">Corps envoyé :</div>
-                  <pre className="p-2 rounded bg-background/80 overflow-x-auto text-[11px]">
+                  <div className="pt-1 font-medium text-muted-foreground">Corps envoyé :</div>
+                  <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-background/80 p-2.5 font-mono text-[11px] leading-relaxed">
                     {JSON.stringify(result.request.body, null, 2)}
                   </pre>
                 </div>
               )}
 
-              <div className="space-y-1 pt-1">
-                <div className="text-muted-foreground font-semibold">Réponse reçue du serveur VisionNet :</div>
-                <pre className="p-2 rounded bg-background/80 overflow-x-auto text-[11px]">
+              <div className="min-w-0 space-y-1.5 pt-1">
+                <div className="font-medium text-muted-foreground">Réponse reçue du serveur VisionNet :</div>
+                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-background/80 p-2.5 font-mono text-[11px] leading-relaxed">
                   {typeof result.response === "object" ? JSON.stringify(result.response, null, 2) : result.response}
                 </pre>
               </div>

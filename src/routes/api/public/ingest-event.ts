@@ -94,20 +94,23 @@ export const Route = createFileRoute("/api/public/ingest-event")({
           .select("id");
         if (error) return json(500, { error: "storage_error" });
 
+        const isTest = !!(p.metadata?.["vn_test"] || p.metadata?.["sandbox_test"]);
         const nowIso = new Date().toISOString();
-        await supabaseAdmin
-          .from("saas")
-          .update({ last_event_at: nowIso, last_server_event_at: nowIso, last_error: null, last_error_at: null })
-          .eq("id", saas.id);
+        if (!isTest) {
+          await supabaseAdmin
+            .from("saas")
+            .update({ last_event_at: nowIso, last_server_event_at: nowIso, last_error: null, last_error_at: null })
+            .eq("id", saas.id);
+        }
         const duplicate = !inserted || inserted.length === 0;
-        if (!duplicate && !p.metadata?.["vn_test"]) {
+        if (!duplicate && !isTest) {
           const { notifyEvent } = await import("@/lib/server/telegram.server");
           await notifyEvent(supabaseAdmin, {
             saas_id: saas.id, event_type: p.event_type, external_user_id: p.external_user_id,
             step: p.step ?? "", link_id: linkId, metadata: p.metadata ?? {},
           });
         }
-        return json(duplicate ? 200 : 201, { ok: true, duplicate, linked: !!linkId });
+        return json(duplicate ? 200 : 201, { ok: true, duplicate, linked: !!linkId, test: isTest });
       },
     },
   },
