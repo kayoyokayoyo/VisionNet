@@ -127,7 +127,7 @@ export function isReportDue(cfg: EmailIntegrationConfig, now = new Date()): bool
 
 async function notifyTelegramReportSent(
   db: Db,
-  info: { saasName: string; periodDays: number; toEmail: string; source: "ai" | "system"; providerLabel?: string },
+  info: { saasName: string; periodDays: number; toEmail: string; source: "ai" | "system"; providerLabel?: string | undefined },
 ) {
   try {
     const tg = await loadTelegram(db);
