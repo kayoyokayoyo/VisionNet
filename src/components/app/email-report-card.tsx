@@ -176,10 +176,6 @@ export function EmailReportCard() {
   const cfg = cfgQ.data;
   const configured = !!cfg?.configured;
   const showForm = !configured || editing;
-  const cronOrigin =
-    typeof window !== "undefined" && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
-      ? window.location.origin
-      : TRACKING_ORIGIN;
 
   return (
     <Card className="min-w-0 gap-5 p-4 sm:p-5">
@@ -232,7 +228,7 @@ export function EmailReportCard() {
           {cfg.schedule !== "manual" && (
             <CopyField
               label="URL Cron automatique"
-              value={`${cronOrigin}/api/public/cron-reports?token=${cfg.cronSecret}`}
+              value={`${TRACKING_ORIGIN}/api/public/cron-reports?token=${cfg.cronSecret}`}
             />
           )}
 

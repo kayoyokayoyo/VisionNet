@@ -63,13 +63,20 @@ export const createTelegramLinkCode = createServerFn({ method: "POST" })
 export const sendTelegramTest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { loadTelegram, tgApi } = await import("@/lib/server/telegram.server");
+    const { loadTelegram, registerTelegramCommands, tgApi } = await import("@/lib/server/telegram.server");
     const tg = await loadTelegram(context.supabase);
     if (!tg?.config.chat_id) throw new Error("Aucun chat lié");
+    const origin = new URL(getRequest().url).origin;
+    await tgApi(tg.config.token, "setWebhook", {
+      url: `${origin}/api/public/telegram-webhook`,
+      secret_token: tg.config.webhook_secret,
+      allowed_updates: ["message", "callback_query"],
+    }).catch(() => undefined);
+    await registerTelegramCommands(tg.config.token);
     await tgApi(tg.config.token, "sendMessage", {
       chat_id: tg.config.chat_id,
       parse_mode: "HTML",
-      text: "✅ <b>VisionNet</b> — Connexion testée avec succès.\nVous recevrez ici vos alertes en temps réel.",
+      text: "<b>VisionNet</b> — Connexion testée avec succès.\nTapez /menu pour ouvrir l'assistant VisionNet.",
     });
     await audit(context, "telegram.test");
     return { ok: true };
