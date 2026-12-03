@@ -135,6 +135,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
 
         const msg = update?.message;
         if (!msg?.chat || !msg.text) return ok();
+        const chatId = msg.chat.id;
 
         const rawText = msg.text.trim();
         const maybeCode = rawText.replace(/^\/start\s*/i, "").trim().toUpperCase();
@@ -282,13 +283,13 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
           await saveTelegram(supabaseAdmin, { ...c, chat_history: nextHistory }, "active");
 
           await tgApi(c.token, "sendMessage", {
-            chat_id: msg.chat.id,
+            chat_id: chatId,
             parse_mode: "HTML",
             text: result.reply,
           }).catch(async () => {
             // Retry without parse_mode if AI produced unescaped HTML
             await tgApi(c.token, "sendMessage", {
-              chat_id: msg.chat.id,
+              chat_id: chatId,
               text: result.reply.replace(/<[^>]+>/g, ""),
             }).catch(() => undefined);
           });
@@ -297,7 +298,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             const report = await generateTelegramReportFile(supabaseAdmin, result.wantReportDays);
             await tgSendDocument(
               c.token,
-              msg.chat.id,
+              chatId,
               report.attachmentFilename,
               report.attachmentHtml,
               `<b>${report.subject}</b>`,
