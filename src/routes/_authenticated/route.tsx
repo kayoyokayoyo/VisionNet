@@ -38,10 +38,12 @@ function AppLayout() {
     notifications,
     unreadCount,
     permission,
+    pushSubscribed,
     markAllRead,
     markRead,
     clearAll,
     requestPermission,
+    sendTestPush,
   } = usePwaNotifications(isAdmin);
 
   useEffect(() => {
@@ -89,10 +91,12 @@ function AppLayout() {
               notifications={notifications}
               unreadCount={unreadCount}
               permission={permission}
+              pushSubscribed={pushSubscribed}
               onMarkAllRead={markAllRead}
               onMarkRead={markRead}
               onClearAll={clearAll}
               onRequestPermission={requestPermission}
+              onTestPush={sendTestPush}
             />
             <ThemeToggle />
             <Button variant="ghost" size="icon" onClick={logout} aria-label="Se déconnecter">

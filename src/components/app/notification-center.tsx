@@ -10,6 +10,7 @@ import {
   CreditCard,
   Mail,
   Rocket,
+  Send,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -24,10 +25,12 @@ type Props = {
   notifications: PwaNotificationItem[];
   unreadCount: number;
   permission: NotificationPermission;
+  pushSubscribed?: boolean;
   onMarkAllRead: () => void;
   onMarkRead: (id: string) => void;
   onClearAll: () => void;
   onRequestPermission: () => Promise<NotificationPermission>;
+  onTestPush?: () => Promise<unknown>;
 };
 
 function EventIcon({ type }: { type: string }) {
@@ -51,12 +54,15 @@ export function NotificationCenter({
   notifications,
   unreadCount,
   permission,
+  pushSubscribed,
   onMarkAllRead,
   onMarkRead,
   onClearAll,
   onRequestPermission,
+  onTestPush,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
   const isMobile = useIsMobile();
   const navigate = useNavigate();
 
@@ -136,6 +142,31 @@ export function NotificationCenter({
       {permission === "denied" && (
         <div className="border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
           Notifications système bloquées dans les réglages du navigateur.
+        </div>
+      )}
+
+      {permission === "granted" && onTestPush && (
+        <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-4 py-2 text-[11px]">
+          <span className="text-muted-foreground">
+            {pushSubscribed ? "Web Push PWA actif (même fermé)" : "Synchronisation Web Push…"}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 gap-1 px-2 text-[11px]"
+            disabled={testingPush}
+            onClick={async () => {
+              setTestingPush(true);
+              try {
+                await onTestPush();
+              } finally {
+                setTestingPush(false);
+              }
+            }}
+          >
+            <Send className="size-3" />
+            Tester
+          </Button>
         </div>
       )}
 

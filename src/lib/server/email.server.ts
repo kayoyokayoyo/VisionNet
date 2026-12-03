@@ -203,6 +203,19 @@ export async function sendConfiguredReport(db: Db, cfg: EmailIntegrationConfig, 
     providerLabel: report.insights.providerLabel,
   });
 
+  try {
+    const { sendWebPushToAll } = await import("./webpush.server");
+    await sendWebPushToAll(db, {
+      title: "Rapport analytique envoyé",
+      body: `${report.saasName} · Envoyé à ${cfg.to_email}`,
+      url: "/integrations",
+      tag: `vn-report-${Date.now()}`,
+      incrementBadge: true,
+    });
+  } catch (e) {
+    console.error("webpush report notify failed", e instanceof Error ? e.message : e);
+  }
+
   await db.from("audit_logs").insert({
     user_id: actorUserId ?? null,
     action: "email.report_sent",

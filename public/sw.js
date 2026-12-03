@@ -37,6 +37,47 @@ self.addEventListener("message", (event) => {
   }
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "VisionNet",
+    body: "Nouvel événement détecté",
+    url: "/evenements",
+    tag: "vn-push",
+    badgeCount: undefined,
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        payload = { ...payload, ...parsed };
+      }
+    } catch {
+      try {
+        payload.body = event.data.text() || payload.body;
+      } catch {
+        // Keep default payload
+      }
+    }
+  }
+
+  const tasks = [
+    self.registration.showNotification(String(payload.title || "VisionNet"), {
+      body: String(payload.body || ""),
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: String(payload.tag || "vn-push"),
+      data: { url: payload.url || "/evenements" },
+    }),
+  ];
+
+  if (typeof payload.badgeCount === "number" && payload.badgeCount >= 0) {
+    tasks.push(syncBadge(payload.badgeCount));
+  }
+
+  event.waitUntil(Promise.all(tasks));
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || "/evenements";

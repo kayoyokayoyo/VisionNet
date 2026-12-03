@@ -104,11 +104,22 @@ export const Route = createFileRoute("/api/public/ingest-event")({
         }
         const duplicate = !inserted || inserted.length === 0;
         if (!duplicate && !isTest) {
-          const { notifyEvent } = await import("@/lib/server/telegram.server");
-          await notifyEvent(supabaseAdmin, {
-            saas_id: saas.id, event_type: p.event_type, external_user_id: p.external_user_id,
-            step: p.step ?? "", link_id: linkId, metadata: p.metadata ?? {},
-          });
+          const [{ notifyEvent }, { notifyWebPushEvent }] = await Promise.all([
+            import("@/lib/server/telegram.server"),
+            import("@/lib/server/webpush.server"),
+          ]);
+          const evPayload = {
+            saas_id: saas.id,
+            event_type: p.event_type,
+            external_user_id: p.external_user_id,
+            step: p.step ?? "",
+            link_id: linkId,
+            metadata: p.metadata ?? {},
+          };
+          await Promise.all([
+            notifyEvent(supabaseAdmin, evPayload),
+            notifyWebPushEvent(supabaseAdmin, evPayload),
+          ]);
         }
         return json(duplicate ? 200 : 201, { ok: true, duplicate, linked: !!linkId, test: isTest });
       },

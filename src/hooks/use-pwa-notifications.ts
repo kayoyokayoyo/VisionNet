@@ -2,6 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { eventUserName } from "@/lib/analytics";
+import {
+  clearWebPushBadge,
+  getVapidPublicKey,
+  sendWebPushTest,
+  subscribeWebPush,
+} from "@/lib/webpush.functions";
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const buf = new ArrayBuffer(raw.length);
+  const view = new Uint8Array(buf);
+  for (let i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
+  return view;
+}
 
 const NOTIFS_KEY = "vn_notifications_v1";
 const LAST_SEEN_KEY = "vn_last_seen_event_at";
@@ -85,12 +101,44 @@ export function usePwaNotifications(enabled: boolean) {
   const [permission, setPermission] = useState<NotificationPermission>(() =>
     typeof Notification !== "undefined" ? Notification.permission : "default",
   );
+  const [pushSubscribed, setPushSubscribed] = useState(false);
 
   const swRef = useRef<ServiceWorkerRegistration | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set(readStoredNotifs().map((n) => n.id)));
   const lastCheckedRef = useRef<string>(readLastSeen());
   const saasNamesRef = useRef<Map<string, string>>(new Map());
   const userNamesRef = useRef<Map<string, string>>(new Map());
+
+  const syncPushSubscription = useCallback(async (reg: ServiceWorkerRegistration | null) => {
+    if (!reg || !("pushManager" in reg)) return false;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+    try {
+      const { publicKey } = await getVapidPublicKey();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
+      }
+      const json = sub.toJSON();
+      const endpoint = json.endpoint;
+      const p256dh = json.keys?.["p256dh"];
+      const auth = json.keys?.["auth"];
+      if (!endpoint || !p256dh || !auth) return false;
+      await subscribeWebPush({
+        data: {
+          endpoint,
+          keys: { p256dh, auth },
+          userAgent: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 200) : undefined,
+        },
+      });
+      setPushSubscribed(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   const unreadCount = useMemo(
     () => notifications.reduce((acc, n) => acc + (n.read ? 0 : 1), 0),
@@ -117,7 +165,7 @@ export function usePwaNotifications(enabled: boolean) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Register & keep Service Worker fresh
+  // Register & keep Service Worker fresh + sync Web Push VAPID subscription
   useEffect(() => {
     if (!enabled || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     let active = true;
@@ -129,16 +177,20 @@ export function usePwaNotifications(enabled: boolean) {
         if (active) {
           swRef.current = readyReg;
           syncAppBadge(unreadCount, readyReg);
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            void syncPushSubscription(readyReg);
+          }
         }
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [enabled]);
+  }, [enabled, syncPushSubscription]);
 
   const markAllRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => (n.read ? n : { ...n, read: true })));
+    void clearWebPushBadge().catch(() => undefined);
   }, []);
 
   const markRead = useCallback((id: string) => {
@@ -147,6 +199,7 @@ export function usePwaNotifications(enabled: boolean) {
 
   const clearAll = useCallback(() => {
     setNotifications([]);
+    void clearWebPushBadge().catch(() => undefined);
   }, []);
 
   const requestPermission = useCallback(async () => {
@@ -154,12 +207,28 @@ export function usePwaNotifications(enabled: boolean) {
     const res = await Notification.requestPermission();
     setPermission(res);
     if (res === "granted") {
-      toast.success("Notifications PWA activées");
+      const reg = swRef.current ?? (await navigator.serviceWorker?.ready.catch(() => null)) ?? null;
+      const ok = await syncPushSubscription(reg);
+      toast.success(ok ? "Web Push PWA activé" : "Notifications PWA activées");
     } else if (res === "denied") {
       toast.error("Notifications bloquées par le navigateur");
     }
     return res;
-  }, []);
+  }, [syncPushSubscription]);
+
+  const sendTestPush = useCallback(async () => {
+    const reg = swRef.current ?? (await navigator.serviceWorker?.ready.catch(() => null)) ?? null;
+    if (reg && !pushSubscribed) {
+      await syncPushSubscription(reg);
+    }
+    const res = await sendWebPushTest();
+    if (res.sent > 0) {
+      toast.success(`Notification Push envoyée (${res.sent} appareil${res.sent > 1 ? "s" : ""})`);
+    } else {
+      toast.error("Aucun appareil abonné au Web Push");
+    }
+    return res;
+  }, [pushSubscribed, syncPushSubscription]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -356,9 +425,11 @@ export function usePwaNotifications(enabled: boolean) {
     notifications,
     unreadCount,
     permission,
+    pushSubscribed,
     markAllRead,
     markRead,
     clearAll,
     requestPermission,
+    sendTestPush,
   };
 }
