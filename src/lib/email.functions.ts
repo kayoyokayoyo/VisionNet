@@ -136,8 +136,8 @@ export const generateReportPreview = createServerFn({ method: "POST" })
     });
     return {
       subject: report.subject,
-      filename: report.attachmentFilename,
-      html: report.attachmentHtml,
+      filename: report.pdfFilename,
+      pdfBase64: report.pdfBuffer.toString("base64"),
       insights: report.insights,
     };
   });

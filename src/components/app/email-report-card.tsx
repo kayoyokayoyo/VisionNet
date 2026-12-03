@@ -151,14 +151,17 @@ export function EmailReportCard() {
         },
       }),
     onSuccess: (r) => {
-      const blob = new Blob([r.html], { type: "text/html;charset=utf-8" });
+      const bin = atob(r.pdfBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/pdf" });
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = href;
       a.download = r.filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(href), 1500);
-      toast.success("Rapport téléchargé");
+      toast.success("Rapport PDF téléchargé");
     },
     onError: (e: Error) => toast.error(e.message),
   });

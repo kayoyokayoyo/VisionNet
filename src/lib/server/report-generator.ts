@@ -9,6 +9,7 @@ import {
   type LinkMeta,
 } from "@/lib/analytics";
 import { channelLabel, conversionRate } from "@/lib/channels";
+import { buildReportPdfBuffer } from "./pdf-report";
 
 export type AiProvider = "none" | "gemini" | "openai" | "lovable";
 
@@ -47,6 +48,8 @@ export type GeneratedReport = {
   emailHtml: string;
   attachmentHtml: string;
   attachmentFilename: string;
+  pdfBuffer: Buffer;
+  pdfFilename: string;
 };
 
 function esc(s: string) {
@@ -449,24 +452,42 @@ export async function generateAnalyticalReport(opts: {
         .join("")
     : `<tr><td colspan="6" style="padding:12px;text-align:center;color:#64748b">Aucun lien affilié actif sur cette période.</td></tr>`;
 
-  const highlightsHtml = insights.highlights.map((h) => `<li style="margin-bottom:6px">${esc(h)}</li>`).join("");
-  const recsHtml = insights.recommendations.map((r) => `<li style="margin-bottom:6px">${esc(r)}</li>`).join("");
+  const channelsRowsEmailHtml = channels.length
+    ? channels
+        .map(
+          (c) => `
+          <tr>
+            <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a">${esc(channelLabel(c.channel))}</td>
+            <td style="padding:10px 6px;border-bottom:1px solid #e2e8f0;text-align:right;color:#0f172a">${c.clicks}</td>
+            <td style="padding:10px 6px;border-bottom:1px solid #e2e8f0;text-align:right;color:#475569">${c.signups} / ${c.subscriptions}</td>
+            <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#4f46e5">${conversionRate(c.subscriptions, c.clicks)}%</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" style="padding:14px;text-align:center;color:#64748b">Aucune donnée de canal enregistrée sur cette période.</td></tr>`;
 
-  const kpiCardsHtml = [
-    ["Visites", metrics.clicks, `${deltaLabel(metrics.clicks, metrics.prevClicks)} vs N-1`],
-    ["Inscriptions", metrics.signups, `${deltaLabel(metrics.signups, metrics.prevSignups)} vs N-1`],
-    ["Activations", metrics.activations, metrics.signups > 0 ? `${Math.round((metrics.activations / metrics.signups) * 100)}% des inscrits` : "Offre gratuite"],
-    ["Abonnements", metrics.subscriptions, `${metrics.conversion}% conversion`],
-  ]
+  const highlightsHtml = insights.highlights.map((h) => `<li style="margin-bottom:8px">${esc(h)}</li>`).join("");
+  const recsHtml = insights.recommendations.map((r) => `<li style="margin-bottom:8px">${esc(r)}</li>`).join("");
+
+  const kpiList = [
+    { label: "Visites", value: String(metrics.clicks), sub: `${deltaLabel(metrics.clicks, metrics.prevClicks)} vs N-1` },
+    { label: "Inscriptions", value: String(metrics.signups), sub: `${deltaLabel(metrics.signups, metrics.prevSignups)} vs N-1` },
+    {
+      label: "Activations",
+      value: String(metrics.activations),
+      sub: metrics.signups > 0 ? `${Math.round((metrics.activations / metrics.signups) * 100)}% des inscrits` : "Offre gratuite",
+    },
+    { label: "Abonnements", value: String(metrics.subscriptions), sub: `${metrics.conversion}% conversion` },
+  ];
+
+  const kpiCardsHtml = kpiList
     .map(
-      ([label, val, sub]) => `
-      <td style="width:25%;padding:6px;vertical-align:top">
-        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px">
-          <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.04em">${esc(String(label))}</div>
-          <div style="font-size:22px;font-weight:700;color:#0f172a;margin:4px 0">${esc(String(val))}</div>
-          <div style="font-size:11px;color:#4f46e5;font-weight:600">${esc(String(sub))}</div>
-        </div>
-      </td>`,
+      (k) => `
+      <div class="kpi-box" style="display:inline-block;width:48%;margin:1%;box-sizing:border-box;vertical-align:top;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px">
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.04em">${esc(k.label)}</div>
+        <div style="font-size:24px;font-weight:700;color:#0f172a;margin:4px 0">${esc(k.value)}</div>
+        <div style="font-size:12px;color:#4f46e5;font-weight:600">${esc(k.sub)}</div>
+      </div>`,
     )
     .join("");
 
@@ -477,44 +498,54 @@ export async function generateAnalyticalReport(opts: {
 
   const emailHtml = `<!doctype html>
 <html lang="fr">
-<body style="margin:0;padding:24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a">
-  <div style="max-width:700px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden">
-    <div style="background:#1e293b;color:#ffffff;padding:24px 28px;border-bottom:3px solid #4f46e5">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer-pad { padding: 10px !important; }
+      .inner-pad { padding: 16px !important; }
+      .header-pad { padding: 18px 16px !important; }
+      .kpi-box { width: 48% !important; padding: 12px !important; }
+    }
+  </style>
+</head>
+<body class="outer-pad" style="margin:0;padding:20px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;-webkit-text-size-adjust:100%">
+  <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden">
+    <div class="header-pad" style="background:#1e293b;color:#ffffff;padding:22px 24px;border-bottom:3px solid #4f46e5">
       <div style="font-size:11px;color:#cbd5e1;text-transform:uppercase;letter-spacing:.08em">VisionNet · Rapport périodique</div>
-      <h1 style="margin:6px 0 4px;font-size:20px;font-weight:700">${esc(saasName)}</h1>
-      <div style="font-size:13px;color:#cbd5e1">Période analysée : ${opts.periodDays} derniers jours · Édité le ${esc(dateStr)}</div>
+      <h1 style="margin:6px 0 4px;font-size:21px;line-height:1.25;font-weight:700">${esc(saasName)}</h1>
+      <div style="font-size:13px;color:#cbd5e1">Période : ${opts.periodDays} derniers jours · Édité le ${esc(dateStr)}</div>
     </div>
 
-    <div style="padding:24px 28px">
-      <table role="presentation" style="width:100%;border-collapse:collapse;margin:0 -6px"><tr>${kpiCardsHtml}</tr></table>
+    <div class="inner-pad" style="padding:20px 24px">
+      <div style="font-size:0;margin:0 -1% 18px">${kpiCardsHtml}</div>
 
-      <div style="margin-top:22px;background:#f8fafc;border-left:4px solid #4f46e5;border-radius:6px;padding:18px">
+      <div style="background:#f8fafc;border-left:4px solid #4f46e5;border-radius:6px;padding:16px">
         <div style="font-size:11px;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">${analysisHeading}</div>
-        <p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#0f172a">${esc(insights.executiveSummary)}</p>
-        <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#334155">${esc(insights.performanceAnalysis)}</p>
-        <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px">Constats clés</div>
-        <ul style="margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.5;color:#334155">${highlightsHtml}</ul>
-        <div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px">Plan d'action recommandé</div>
-        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:#0f172a">${recsHtml}</ul>
+        <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#0f172a">${esc(insights.executiveSummary)}</p>
+        <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155">${esc(insights.performanceAnalysis)}</p>
+        <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px">Constats clés</div>
+        <ul style="margin:0 0 14px;padding-left:18px;font-size:14px;line-height:1.55;color:#334155">${highlightsHtml}</ul>
+        <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px">Plan d'action recommandé</div>
+        <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.55;color:#0f172a">${recsHtml}</ul>
       </div>
 
-      <h2 style="font-size:15px;font-weight:700;margin:26px 0 10px;color:#0f172a">Performance par canal</h2>
-      <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <h2 style="font-size:16px;font-weight:700;margin:24px 0 10px;color:#0f172a">Performance par canal</h2>
+      <table style="width:100%;border-collapse:collapse;font-size:14px">
         <thead>
           <tr style="background:#f8fafc;color:#64748b;font-size:11px;text-transform:uppercase">
-            <th style="padding:8px 10px;text-align:left">Canal</th>
-            <th style="padding:8px 10px;text-align:right">Part</th>
-            <th style="padding:8px 10px;text-align:right">Visites</th>
-            <th style="padding:8px 10px;text-align:right">Inscr.</th>
-            <th style="padding:8px 10px;text-align:right">Abo.</th>
-            <th style="padding:8px 10px;text-align:right">Conv.</th>
+            <th style="padding:8px;text-align:left">Canal</th>
+            <th style="padding:8px 6px;text-align:right">Vis.</th>
+            <th style="padding:8px 6px;text-align:right">Inscr./Abo.</th>
+            <th style="padding:8px;text-align:right">Conv.</th>
           </tr>
         </thead>
-        <tbody>${channelsRowsHtml}</tbody>
+        <tbody>${channelsRowsEmailHtml}</tbody>
       </table>
 
-      <p style="margin:22px 0 0;padding-top:16px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b">
-        Le dossier complet avec graphiques vectoriels, classement des liens affiliés, entonnoir et points de blocage est joint à cet e-mail (<code>rapport-visionnet-${isoDay}.html</code>, imprimable en PDF).
+      <p style="margin:22px 0 0;padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;line-height:1.5;color:#64748b">
+        Le rapport complet (graphiques, classement des liens affiliés, entonnoir et points de blocage) est joint en PDF : <code>rapport-visionnet-${isoDay}.pdf</code>.
       </p>
     </div>
   </div>
@@ -645,6 +676,36 @@ export async function generateAnalyticalReport(opts: {
 </body>
 </html>`;
 
+  const pdfBuffer = buildReportPdfBuffer({
+    saasName,
+    periodDays: opts.periodDays,
+    dateStr,
+    analysisHeading,
+    executiveSummary: insights.executiveSummary,
+    performanceAnalysis: insights.performanceAnalysis,
+    highlights: insights.highlights,
+    recommendations: insights.recommendations,
+    kpis: kpiList,
+    channels: channels.map((c) => ({
+      name: channelLabel(c.channel),
+      share: c.share,
+      clicks: c.clicks,
+      signups: c.signups,
+      subscriptions: c.subscriptions,
+      conv: conversionRate(c.subscriptions, c.clicks),
+    })),
+    topLinks: topLinks.map((l) => ({
+      name: l.name,
+      channel: channelLabel(l.channel),
+      visits: l.visits,
+      signups: l.signups,
+      subscriptions: l.subscriptions,
+      conv: conversionRate(l.subscriptions, l.visits),
+    })),
+    funnel: funnelSteps,
+    blocking: blocking.steps,
+  });
+
   return {
     subject,
     generatedAt: now.toISOString(),
@@ -655,5 +716,7 @@ export async function generateAnalyticalReport(opts: {
     emailHtml,
     attachmentHtml,
     attachmentFilename: `rapport-visionnet-${isoDay}.html`,
+    pdfBuffer,
+    pdfFilename: `rapport-visionnet-${isoDay}.pdf`,
   };
 }

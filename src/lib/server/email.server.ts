@@ -79,7 +79,7 @@ export async function sendSmtpEmail(opts: {
   subject: string;
   html: string;
   attachmentFilename: string;
-  attachmentHtml: string;
+  attachmentBuffer: Buffer;
 }) {
   const useSecure = opts.port === 465 ? true : opts.port === 587 ? false : opts.secure;
   const transporter = nodemailer.createTransport({
@@ -106,8 +106,8 @@ export async function sendSmtpEmail(opts: {
       attachments: [
         {
           filename: opts.attachmentFilename,
-          content: Buffer.from(opts.attachmentHtml, "utf8"),
-          contentType: "text/html; charset=utf-8",
+          content: opts.attachmentBuffer,
+          contentType: "application/pdf",
         },
       ],
     });
@@ -188,8 +188,8 @@ export async function sendConfiguredReport(db: Db, cfg: EmailIntegrationConfig, 
     to: cfg.to_email,
     subject: report.subject,
     html: report.emailHtml,
-    attachmentFilename: report.attachmentFilename,
-    attachmentHtml: report.attachmentHtml,
+    attachmentFilename: report.pdfFilename,
+    attachmentBuffer: report.pdfBuffer,
   });
 
   const sentAt = new Date().toISOString();

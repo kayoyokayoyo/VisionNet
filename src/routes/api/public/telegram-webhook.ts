@@ -123,8 +123,8 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             await tgSendDocument(
               c.token,
               chatId,
-              report.attachmentFilename,
-              report.attachmentHtml,
+              report.pdfFilename,
+              report.pdfBuffer,
               `<b>${report.subject}</b>\n${report.insights.executiveSummary}`,
             ).catch(() => undefined);
             return ok();
@@ -265,8 +265,8 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
           await tgSendDocument(
             c.token,
             msg.chat.id,
-            report.attachmentFilename,
-            report.attachmentHtml,
+            report.pdfFilename,
+            report.pdfBuffer,
             `<b>${report.subject}</b>\n${report.insights.executiveSummary}`,
           ).catch(() => undefined);
           return ok();
@@ -299,8 +299,8 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             await tgSendDocument(
               c.token,
               chatId,
-              report.attachmentFilename,
-              report.attachmentHtml,
+              report.pdfFilename,
+              report.pdfBuffer,
               `<b>${report.subject}</b>`,
             ).catch(() => undefined);
           }

@@ -31,12 +31,14 @@ export async function tgSendDocument(
   token: string,
   chatId: number,
   filename: string,
-  content: string,
+  content: Buffer | string,
   caption?: string,
+  mimeType = "application/pdf",
 ) {
   const form = new FormData();
   form.append("chat_id", String(chatId));
-  form.append("document", new Blob([content], { type: "text/html;charset=utf-8" }), filename);
+  const payload = typeof content === "string" ? content : new Uint8Array(content);
+  form.append("document", new Blob([payload], { type: mimeType }), filename);
   if (caption) {
     form.append("caption", caption);
     form.append("parse_mode", "HTML");
