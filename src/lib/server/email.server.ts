@@ -1,10 +1,16 @@
+import nodemailer from "nodemailer";
 import { decrypt, encrypt, randomToken } from "./crypto";
 import { generateAnalyticalReport, type AiProvider } from "./report-generator";
+import { loadTelegram, tgApi } from "./telegram.server";
 
 export type ReportSchedule = "manual" | "daily" | "weekly" | "monthly";
 
 export type EmailIntegrationConfig = {
-  resend_api_key: string;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_secure: boolean;
+  smtp_user: string;
+  smtp_pass: string;
   from_email: string;
   to_email: string;
   ai_provider: AiProvider;
@@ -46,7 +52,7 @@ export async function saveEmailIntegration(
   config: EmailIntegrationConfig,
   status = "active",
 ) {
-  const payload = {
+  const payload: EmailIntegrationConfig = {
     ...config,
     cron_secret: config.cron_secret || randomToken(24).replace(/[^A-Za-z0-9_-]/g, ""),
   };
@@ -62,8 +68,12 @@ export async function saveEmailIntegration(
   return { id: data.id as string, config: payload };
 }
 
-export async function sendResendEmail(opts: {
-  apiKey: string;
+export async function sendSmtpEmail(opts: {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
   from: string;
   to: string;
   subject: string;
@@ -71,57 +81,79 @@ export async function sendResendEmail(opts: {
   attachmentFilename: string;
   attachmentHtml: string;
 }) {
-  const contentBase64 = Buffer.from(opts.attachmentHtml, "utf8").toString("base64");
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      Authorization: `Bearer ${opts.apiKey}`,
+  const transporter = nodemailer.createTransport({
+    host: opts.host,
+    port: opts.port,
+    secure: opts.secure,
+    auth: {
+      user: opts.user,
+      pass: opts.pass,
     },
-    signal: AbortSignal.timeout(15000),
-    body: JSON.stringify({
-      from: opts.from,
-      to: [opts.to],
-      subject: opts.subject,
-      html: opts.html,
-      attachments: [
-        {
-          filename: opts.attachmentFilename,
-          content: contentBase64,
-        },
-      ],
-    }),
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
   });
-  const json = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-  if (!res.ok) {
-    throw new Error(json.message ?? `Erreur Resend (${res.status})`);
-  }
-  return json;
+
+  await transporter.sendMail({
+    from: opts.from,
+    to: opts.to,
+    subject: opts.subject,
+    html: opts.html,
+    attachments: [
+      {
+        filename: opts.attachmentFilename,
+        content: Buffer.from(opts.attachmentHtml, "utf8"),
+        contentType: "text/html; charset=utf-8",
+      },
+    ],
+  });
 }
 
 export function isReportDue(cfg: EmailIntegrationConfig, now = new Date()): boolean {
   if (cfg.schedule === "manual") return false;
-  const hour = now.getUTCHours();
-  // Allow trigger at or after configured hour
-  if (hour < cfg.send_hour) return false;
+  if (now.getUTCHours() < cfg.send_hour) return false;
 
   const lastMs = cfg.last_sent_at ? Date.parse(cfg.last_sent_at) : 0;
   const elapsedHours = lastMs ? (now.getTime() - lastMs) / 3600_000 : Infinity;
 
-  if (cfg.schedule === "daily") {
-    return elapsedHours >= 20;
-  }
+  if (cfg.schedule === "daily") return elapsedHours >= 20;
   if (cfg.schedule === "weekly") {
     const isoDay = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
     return isoDay === cfg.weekday && elapsedHours >= 144;
   }
-  if (cfg.schedule === "monthly") {
-    return now.getUTCDate() === 1 && elapsedHours >= 600;
-  }
+  if (cfg.schedule === "monthly") return now.getUTCDate() === 1 && elapsedHours >= 600;
   return false;
 }
 
-export async function sendConfiguredReport(db: Db, cfg: EmailIntegrationConfig) {
+async function notifyTelegramReportSent(
+  db: Db,
+  info: { saasName: string; periodDays: number; toEmail: string; source: "ai" | "system"; providerLabel?: string },
+) {
+  try {
+    const tg = await loadTelegram(db);
+    if (!tg || tg.status !== "active" || !tg.config.chat_id) return;
+    const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const analysisMode = info.source === "ai" ? info.providerLabel ?? "Agent IA" : "Analyse système";
+    const text = [
+      "<b>Rapport analytique envoyé par email</b>",
+      "",
+      `<b>SaaS :</b> ${escHtml(info.saasName)}`,
+      `<b>Période :</b> ${info.periodDays} jours`,
+      `<b>Rédaction :</b> ${escHtml(analysisMode)}`,
+      `<b>Destinataire :</b> ${escHtml(info.toEmail)}`,
+    ].join("\n");
+    await tgApi(tg.config.token, "sendMessage", {
+      chat_id: tg.config.chat_id,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      text,
+    });
+  } catch (e) {
+    console.error("telegram report notify failed", e instanceof Error ? e.message : e);
+  }
+}
+
+export async function sendConfiguredReport(db: Db, cfg: EmailIntegrationConfig, actorUserId?: string) {
   const report = await generateAnalyticalReport({
     db,
     saasId: cfg.saas_id || "all",
@@ -133,8 +165,12 @@ export async function sendConfiguredReport(db: Db, cfg: EmailIntegrationConfig) 
     },
   });
 
-  await sendResendEmail({
-    apiKey: cfg.resend_api_key,
+  await sendSmtpEmail({
+    host: cfg.smtp_host,
+    port: cfg.smtp_port,
+    secure: cfg.smtp_secure,
+    user: cfg.smtp_user,
+    pass: cfg.smtp_pass,
     from: cfg.from_email,
     to: cfg.to_email,
     subject: report.subject,
@@ -143,11 +179,29 @@ export async function sendConfiguredReport(db: Db, cfg: EmailIntegrationConfig) 
     attachmentHtml: report.attachmentHtml,
   });
 
-  const updated: EmailIntegrationConfig = {
-    ...cfg,
-    last_sent_at: new Date().toISOString(),
-  };
-  await saveEmailIntegration(db, updated, "active");
+  const sentAt = new Date().toISOString();
+  await saveEmailIntegration(db, { ...cfg, last_sent_at: sentAt }, "active");
+
+  await notifyTelegramReportSent(db, {
+    saasName: report.saasName,
+    periodDays: report.periodDays,
+    toEmail: cfg.to_email,
+    source: report.insights.source,
+    providerLabel: report.insights.providerLabel,
+  });
+
+  await db.from("audit_logs").insert({
+    user_id: actorUserId ?? null,
+    action: "email.report_sent",
+    details: {
+      to: cfg.to_email,
+      saas: report.saasName,
+      period_days: report.periodDays,
+      subject: report.subject,
+      ai_source: report.insights.source,
+      sent_at: sentAt,
+    },
+  });
 
   return report;
 }

@@ -3,7 +3,11 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const configSchema = z.object({
-  resendApiKey: z.string().trim().optional(),
+  smtpHost: z.string().trim().min(2).max(200),
+  smtpPort: z.number().int().min(1).max(65535),
+  smtpSecure: z.boolean(),
+  smtpUser: z.string().trim().min(1).max(200),
+  smtpPass: z.string().optional(),
   fromEmail: z.string().trim().min(3).max(200),
   toEmail: z.string().trim().email().max(200),
   aiProvider: z.enum(["none", "gemini", "openai", "lovable"]),
@@ -26,9 +30,13 @@ export const getEmailConfig = createServerFn({ method: "GET" })
     return {
       configured: true as const,
       status: row.status,
-      hasResendKey: !!c.resend_api_key,
-      fromEmail: c.from_email,
-      toEmail: c.to_email,
+      smtpHost: c.smtp_host ?? "",
+      smtpPort: c.smtp_port ?? 587,
+      smtpSecure: !!c.smtp_secure,
+      smtpUser: c.smtp_user ?? "",
+      hasSmtpPass: !!c.smtp_pass,
+      fromEmail: c.from_email ?? "",
+      toEmail: c.to_email ?? "",
       aiProvider: c.ai_provider ?? "none",
       hasAiKey: !!c.ai_api_key,
       aiModel: c.ai_model ?? "",
@@ -48,16 +56,20 @@ export const saveEmailConfig = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { loadEmailIntegration, saveEmailIntegration } = await import("@/lib/server/email.server");
     const existing = await loadEmailIntegration(context.supabase);
-    const resendKey = data.resendApiKey?.trim() || existing?.config.resend_api_key || "";
-    if (!resendKey) {
-      throw new Error("Clé API Resend requise");
+    const smtpPass = data.smtpPass?.trim() || existing?.config.smtp_pass || "";
+    if (!smtpPass) {
+      throw new Error("Mot de passe SMTP requis");
     }
     const aiKey = data.aiApiKey?.trim() || existing?.config.ai_api_key || undefined;
 
     const saved = await saveEmailIntegration(
       context.supabase,
       {
-        resend_api_key: resendKey,
+        smtp_host: data.smtpHost,
+        smtp_port: data.smtpPort,
+        smtp_secure: data.smtpSecure,
+        smtp_user: data.smtpUser,
+        smtp_pass: smtpPass,
         from_email: data.fromEmail,
         to_email: data.toEmail,
         ai_provider: data.aiProvider,
@@ -77,7 +89,7 @@ export const saveEmailConfig = createServerFn({ method: "POST" })
     await context.supabase.from("audit_logs").insert({
       user_id: context.userId,
       action: "email.config_saved",
-      details: { schedule: data.schedule, ai_provider: data.aiProvider },
+      details: { smtp_host: data.smtpHost, schedule: data.schedule, ai_provider: data.aiProvider },
     });
 
     return { ok: true, cronSecret: saved.config.cron_secret };
@@ -88,18 +100,15 @@ export const sendReportNow = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { loadEmailIntegration, sendConfiguredReport } = await import("@/lib/server/email.server");
     const existing = await loadEmailIntegration(context.supabase);
-    if (!existing?.config.resend_api_key || !existing.config.to_email) {
-      throw new Error("Configurez et enregistrez d'abord le canal Email");
+    if (!existing?.config.smtp_host || !existing.config.smtp_pass || !existing.config.to_email) {
+      throw new Error("Configurez et enregistrez d'abord le serveur SMTP");
     }
-    const report = await sendConfiguredReport(context.supabase, existing.config);
-    await context.supabase.from("audit_logs").insert({
-      user_id: context.userId,
-      action: "email.report_sent",
-      details: { to: existing.config.to_email, saas: report.saasName, ai: report.insights.source },
-    });
+    const report = await sendConfiguredReport(context.supabase, existing.config, context.userId);
     return {
       ok: true,
       subject: report.subject,
+      saasName: report.saasName,
+      toEmail: existing.config.to_email,
       aiSource: report.insights.source,
     };
   });

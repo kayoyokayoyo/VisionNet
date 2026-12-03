@@ -265,15 +265,72 @@ export function usePwaNotifications(enabled: boolean) {
       .subscribe();
 
     const poll = async (silentToast = false) => {
-      const { data } = await supabase
+      const { data: evData } = await supabase
         .from("events")
         .select("id, saas_id, event_type, external_user_id, step, metadata, created_at")
         .in("event_type", ["signup", "activation", "subscription_activated", "subscription_cancelled"])
         .gt("created_at", lastCheckedRef.current)
         .order("created_at", { ascending: true })
         .limit(25);
-      if (data) {
-        for (const ev of data) handleNewEvent(ev as EventRow, silentToast);
+      if (evData) {
+        for (const ev of evData) handleNewEvent(ev as EventRow, silentToast);
+      }
+
+      const { data: reportLogs } = await supabase
+        .from("audit_logs")
+        .select("id, action, details, created_at")
+        .eq("action", "email.report_sent")
+        .gt("created_at", lastCheckedRef.current)
+        .order("created_at", { ascending: true })
+        .limit(10);
+      if (reportLogs) {
+        for (const log of reportLogs) {
+          if (!log.id || seenIdsRef.current.has(log.id)) continue;
+          seenIdsRef.current.add(log.id);
+          if (log.created_at > lastCheckedRef.current) {
+            lastCheckedRef.current = log.created_at;
+            if (typeof window !== "undefined") {
+              window.localStorage.setItem(LAST_SEEN_KEY, log.created_at);
+            }
+          }
+          const det = (log.details ?? {}) as Record<string, unknown>;
+          const saas = typeof det["saas"] === "string" ? det["saas"] : "VisionNet";
+          const to = typeof det["to"] === "string" ? det["to"] : "";
+          const title = "Rapport analytique envoyé";
+          const description = to ? `${saas} · Envoyé à ${to}` : saas;
+          const item: PwaNotificationItem = {
+            id: log.id,
+            eventType: "report_sent",
+            title,
+            description,
+            saasName: saas,
+            createdAt: log.created_at,
+            read: false,
+          };
+          setNotifications((prev) => [item, ...prev.filter((x) => x.id !== log.id)].slice(0, MAX_ITEMS));
+          if (!silentToast) {
+            toast.success(title, { description });
+          }
+          if (
+            typeof document !== "undefined" &&
+            document.hidden &&
+            typeof Notification !== "undefined" &&
+            Notification.permission === "granted"
+          ) {
+            const options: NotificationOptions = {
+              body: description,
+              icon: "/icon-192.png",
+              badge: "/icon-192.png",
+              tag: `vn-report-${log.id}`,
+              data: { url: "/integrations" },
+            };
+            if (swRef.current?.active) {
+              swRef.current.active.postMessage({ type: "SHOW_NOTIFICATION", title, options });
+            } else if (swRef.current) {
+              swRef.current.showNotification(title, options).catch(() => undefined);
+            }
+          }
+        }
       }
     };
 
