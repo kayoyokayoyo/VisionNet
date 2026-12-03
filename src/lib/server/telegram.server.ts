@@ -10,7 +10,44 @@ export type TelegramConfig = {
   chat_title?: string | undefined;
   link_code?: string | undefined;
   link_expires?: number | undefined;
+  chat_mode?: boolean | undefined;
+  chat_history?: { role: "user" | "model"; text: string }[] | undefined;
 };
+
+export const TELEGRAM_COMMANDS = [
+  { command: "menu", description: "Afficher le menu principal VisionNet" },
+  { command: "chat", description: "Activer le mode Assistant IA" },
+  { command: "rapport", description: "Rapport par période (ex: /rapport 7j ou /rapport 2026-11-01 2026-11-30)" },
+  { command: "stats", description: "Résumé rapide des statistiques" },
+  { command: "blocages", description: "Voir les étapes de blocage" },
+  { command: "stop", description: "Quitter le mode chat" },
+];
+
+export async function registerTelegramCommands(token: string) {
+  await tgApi(token, "setMyCommands", { commands: TELEGRAM_COMMANDS }).catch(() => undefined);
+}
+
+export async function tgSendDocument(
+  token: string,
+  chatId: number,
+  filename: string,
+  content: string,
+  caption?: string,
+) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("document", new Blob([content], { type: "text/html;charset=utf-8" }), filename);
+  if (caption) {
+    form.append("caption", caption);
+    form.append("parse_mode", "HTML");
+  }
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, {
+    method: "POST",
+    body: form,
+  });
+  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+  if (!json.ok) throw new Error(json.description ?? "Telegram sendDocument failed");
+}
 
 type Db = any; // supabase client (admin or user)
 

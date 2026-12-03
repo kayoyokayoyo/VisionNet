@@ -29,17 +29,18 @@ export const saveTelegramToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ token: z.string().trim().regex(/^\d{5,}:[A-Za-z0-9_-]{30,}$/, "Token invalide") }).parse(d))
   .handler(async ({ data, context }) => {
-    const { tgApi, saveTelegram } = await import("@/lib/server/telegram.server");
+    const { tgApi, saveTelegram, registerTelegramCommands } = await import("@/lib/server/telegram.server");
     const { randomToken } = await import("@/lib/server/crypto");
     let me: { username?: string };
     try { me = await tgApi(data.token, "getMe", {}); } catch { throw new Error("Token refusé par Telegram"); }
     const webhook_secret = randomToken(24).replace(/[^A-Za-z0-9_-]/g, "");
     const origin = new URL(getRequest().url).origin;
     try {
-      await tgApi(data.token, "setWebhook", { url: `${origin}/api/public/telegram-webhook`, secret_token: webhook_secret, allowed_updates: ["message"] });
+      await tgApi(data.token, "setWebhook", { url: `${origin}/api/public/telegram-webhook`, secret_token: webhook_secret, allowed_updates: ["message", "callback_query"] });
     } catch (e) {
       throw new Error(`Webhook Telegram refusé : ${e instanceof Error ? e.message : ""}`);
     }
+    await registerTelegramCommands(data.token);
     await saveTelegram(context.supabase, { token: data.token, webhook_secret, bot_username: me.username }, "pending");
     await audit(context, "telegram.token_saved", { bot: me.username });
     return { botUsername: me.username ?? null };

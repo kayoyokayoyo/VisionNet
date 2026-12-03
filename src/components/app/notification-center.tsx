@@ -201,7 +201,7 @@ export function NotificationCenter({
       <>
         {triggerBtn}
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="w-[calc(100vw-2rem)] max-w-sm gap-0 overflow-hidden rounded-xl p-0">
+          <DialogContent className="top-16 translate-y-0 w-[calc(100vw-1.5rem)] max-w-sm gap-0 overflow-hidden rounded-xl p-0">
             <DialogHeader className="sr-only">
               <DialogTitle>Notifications</DialogTitle>
             </DialogHeader>
