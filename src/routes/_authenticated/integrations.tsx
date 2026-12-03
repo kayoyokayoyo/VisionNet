@@ -2,11 +2,12 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Mail, MessageCircle, Send, Unplug, Webhook } from "lucide-react";
+import { MessageCircle, Send, Unplug, Webhook } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createTelegramLinkCode, disconnectTelegram, getTelegramStatus, saveTelegramToken, sendTelegramTest } from "@/lib/telegram.functions";
 import { ALERT_TYPES, isAlertEnabled, type AlertType } from "@/lib/alerts";
+import { EmailReportCard } from "@/components/app/email-report-card";
 import { PageHeader } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
 import { CopyField } from "@/components/app/copy-field";
@@ -36,17 +37,18 @@ function Page() {
   return (
     <>
       <PageHeader title="Intégrations" />
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] [&>*]:min-w-0">
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] [&>*]:min-w-0">
         <TelegramCard />
-        <div className="grid content-start gap-4">
-          {[{ icon: Mail, name: "Email" }, { icon: MessageCircle, name: "WhatsApp" }, { icon: Webhook, name: "Webhook sortant" }].map((i) => (
-            <Card key={i.name} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 opacity-70">
-              <div className="grid size-9 place-items-center rounded-lg bg-muted text-muted-foreground"><i.icon className="size-4" /></div>
-              <div className="truncate font-medium">{i.name}</div>
-              <StatusBadge tone="neutral">Bientôt</StatusBadge>
-            </Card>
-          ))}
-        </div>
+        <EmailReportCard />
+      </div>
+      <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
+        {[{ icon: MessageCircle, name: "WhatsApp" }, { icon: Webhook, name: "Webhook sortant" }].map((i) => (
+          <Card key={i.name} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 opacity-70">
+            <div className="grid size-9 place-items-center rounded-lg bg-muted text-muted-foreground"><i.icon className="size-4" /></div>
+            <div className="truncate font-medium">{i.name}</div>
+            <StatusBadge tone="neutral">Bientôt</StatusBadge>
+          </Card>
+        ))}
       </div>
     </>
   );

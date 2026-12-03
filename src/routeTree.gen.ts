@@ -24,6 +24,7 @@ import { Route as AuthenticatedParametresRouteImport } from './routes/_authentic
 import { Route as AuthenticatedSaasRouteImport } from './routes/_authenticated/saas'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as ApiPublicCollectRouteImport } from './routes/api/public/collect'
+import { Route as ApiPublicCronReportsRouteImport } from './routes/api/public/cron-reports'
 import { Route as ApiPublicIngestEventRouteImport } from './routes/api/public/ingest-event'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram-webhook'
 
@@ -104,6 +105,11 @@ const ApiPublicCollectRoute = ApiPublicCollectRouteImport.update({
   path: '/api/public/collect',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCronReportsRoute = ApiPublicCronReportsRouteImport.update({
+  id: '/api/public/cron-reports',
+  path: '/api/public/cron-reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicIngestEventRoute = ApiPublicIngestEventRouteImport.update({
   id: '/api/public/ingest-event',
   path: '/api/public/ingest-event',
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/saas': typeof AuthenticatedSaasRoute
   '/r/$code': typeof RCodeRoute
   '/api/public/collect': typeof ApiPublicCollectRoute
+  '/api/public/cron-reports': typeof ApiPublicCronReportsRoute
   '/api/public/ingest-event': typeof ApiPublicIngestEventRoute
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/saas': typeof AuthenticatedSaasRoute
   '/r/$code': typeof RCodeRoute
   '/api/public/collect': typeof ApiPublicCollectRoute
+  '/api/public/cron-reports': typeof ApiPublicCronReportsRoute
   '/api/public/ingest-event': typeof ApiPublicIngestEventRoute
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/_authenticated/saas': typeof AuthenticatedSaasRoute
   '/r/$code': typeof RCodeRoute
   '/api/public/collect': typeof ApiPublicCollectRoute
+  '/api/public/cron-reports': typeof ApiPublicCronReportsRoute
   '/api/public/ingest-event': typeof ApiPublicIngestEventRoute
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -189,6 +198,7 @@ export interface FileRouteTypes {
     | '/saas'
     | '/r/$code'
     | '/api/public/collect'
+    | '/api/public/cron-reports'
     | '/api/public/ingest-event'
     | '/api/public/telegram-webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/saas'
     | '/r/$code'
     | '/api/public/collect'
+    | '/api/public/cron-reports'
     | '/api/public/ingest-event'
     | '/api/public/telegram-webhook'
   id:
@@ -226,6 +237,7 @@ export interface FileRouteTypes {
     | '/_authenticated/saas'
     | '/r/$code'
     | '/api/public/collect'
+    | '/api/public/cron-reports'
     | '/api/public/ingest-event'
     | '/api/public/telegram-webhook'
   fileRoutesById: FileRoutesById
@@ -237,6 +249,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   RCodeRoute: typeof RCodeRoute
   ApiPublicCollectRoute: typeof ApiPublicCollectRoute
+  ApiPublicCronReportsRoute: typeof ApiPublicCronReportsRoute
   ApiPublicIngestEventRoute: typeof ApiPublicIngestEventRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
@@ -348,6 +361,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCollectRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/cron-reports': {
+      id: '/api/public/cron-reports'
+      path: '/api/public/cron-reports'
+      fullPath: '/api/public/cron-reports'
+      preLoaderRoute: typeof ApiPublicCronReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ingest-event': {
       id: '/api/public/ingest-event'
       path: '/api/public/ingest-event'
@@ -399,6 +419,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   RCodeRoute: RCodeRoute,
   ApiPublicCollectRoute: ApiPublicCollectRoute,
+  ApiPublicCronReportsRoute: ApiPublicCronReportsRoute,
   ApiPublicIngestEventRoute: ApiPublicIngestEventRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }
