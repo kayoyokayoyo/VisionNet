@@ -62,16 +62,19 @@ export const Route = createFileRoute("/api/public/collect")({
         }
 
         const userId = typeof p.data?.["user_id"] === "string" ? String(p.data["user_id"]).slice(0, 200) : null;
+        const userName = typeof p.data?.["name"] === "string" && p.data["name"].trim() ? String(p.data["name"]).trim().slice(0, 120) : null;
         const linkId = await resolveLink(supabaseAdmin, saas.id, { ref: p.vn_ref || null, visitorId: p.visitor_id, externalUserId: userId });
         const now = new Date();
-        // One visit per visitor per hour; signup/activation once per user (+ step).
-        const step = check.event === "visit" ? now.toISOString().slice(0, 13) : typeof p.data?.["step"] === "string" ? String(p.data["step"]).slice(0, 100) : "";
+        // One visit per visitor per link per hour; signup/activation once per user (+ step).
+        const step = check.event === "visit"
+          ? `${now.toISOString().slice(0, 13)}:${linkId ?? "sys"}`
+          : typeof p.data?.["step"] === "string" ? String(p.data["step"]).slice(0, 100) : "";
         const { error } = await supabaseAdmin.from("events").upsert(
           {
             saas_id: saas.id, link_id: linkId, ref_code: p.vn_ref || null, event_type: check.event,
             external_user_id: check.event === "visit" ? p.visitor_id : userId ?? p.visitor_id,
             visitor_id: p.visitor_id, step,
-            metadata: { url: p.url ?? null, referrer: p.referrer ?? null, source: "tracker" },
+            metadata: { url: p.url ?? null, referrer: p.referrer ?? null, ...(userName ? { name: userName } : {}), source: "tracker" },
           },
           { onConflict: "saas_id,event_type,external_user_id,step", ignoreDuplicates: true },
         );

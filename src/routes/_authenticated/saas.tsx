@@ -41,7 +41,7 @@ export const saasListQuery = {
   queryFn: async () => {
     const { data, error } = await supabase
       .from("saas")
-      .select("id, name, url, logo_url, api_key_prefix, last_event_at, created_at, site_id, public_key, first_visit_at, last_visit_at, last_server_event_at, last_error, last_error_at")
+      .select("id, name, url, logo_url, last_event_at, created_at, site_id, public_key, first_visit_at, last_visit_at, last_server_event_at, last_error, last_error_at")
       .order("created_at", { ascending: false });
     if (error) throw error;
     return data;

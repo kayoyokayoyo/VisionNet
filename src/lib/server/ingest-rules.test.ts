@@ -19,9 +19,8 @@ describe("public collect rules", () => {
 });
 
 describe("signed server events", () => {
-  it("new format signs timestamp.body, legacy signs body", () => {
-    expect(signedPayload("site", "{}", "123")).toBe("123.{}");
-    expect(signedPayload("legacy", "{}", "123")).toBe("{}");
+  it("signs timestamp.body", () => {
+    expect(signedPayload("{}", "123")).toBe("123.{}");
   });
   it("timestamp must be within 5 minutes", () => {
     const now = 1_800_000_000_000;

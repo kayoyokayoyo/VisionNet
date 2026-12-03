@@ -27,9 +27,9 @@ export function freshTimestamp(ms: number, now = Date.now()) {
   return Number.isFinite(ms) && Math.abs(now - ms) <= MAX_SKEW_MS;
 }
 
-/** String signed with the webhook secret: new format signs "<x-timestamp>.<body>", legacy x-api-key signs the body only. */
-export function signedPayload(mode: "site" | "legacy", body: string, timestamp?: string | null) {
-  return mode === "site" ? `${timestamp}.${body}` : body;
+/** String signed with VN_WEBHOOK_SECRET: "<x-timestamp>.<body>". */
+export function signedPayload(body: string, timestamp: string) {
+  return `${timestamp}.${body}`;
 }
 
 /** Hostname match ignoring www., subdomains of the SaaS host allowed. */

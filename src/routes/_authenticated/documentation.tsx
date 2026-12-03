@@ -267,19 +267,38 @@ Structure JSON du corps de la requête :
           </Select>
         </div>
 
-        <Section title="1. Liens directs et attribution">
+        <Section title="1. Clés et variables d'intégration">
           <p>
-            VisionNet utilise des <strong>liens d'affiliation directs</strong>. Vos affiliés partagent directement l'adresse de votre site avec leur code affilié (<code>?vn_ref=CODE</code>).
+            Lors de la création (ou régénération des clés) d'un SaaS dans VisionNet, exactement <strong>4 paramètres</strong> sont utilisés :
+          </p>
+          <div className="divide-y">
+            {[
+              ["VN_COLLECTOR_URL", "Adresse du serveur VisionNet (endpoint de collecte et d'API)."],
+              ["VN_SITE_ID", "Identifiant unique du SaaS. Utilisé côté navigateur (data-site-id) et côté serveur (en-tête x-site-id)."],
+              ["VN_PUBLIC_KEY", "Clé publique du script tracker.js (attribut data-key) pour authentifier les visites navigateur."],
+              ["VN_WEBHOOK_SECRET", "Clé secrète serveur (whsec_...) pour signer vos requêtes HMAC-SHA256 (en-tête x-signature). Ne jamais exposer côté client."],
+            ].map(([name, desc]) => (
+              <div key={name} className="grid gap-1 py-2.5 sm:grid-cols-[200px_minmax(0,1fr)]">
+                <code className="break-all text-xs font-medium">{name}</code>
+                <p className="text-muted-foreground">{desc}</p>
+              </div>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="2. Liens directs, visites et attribution">
+          <p>
+            VisionNet utilise des <strong>liens d'affiliation directs</strong> vers votre SaaS avec le paramètre <code>?vn_ref=CODE</code> (générés dans l'onglet Affiliation).
           </p>
           <p className="text-muted-foreground">
-            Toutes les visites et conversions arrivées sans paramètre d'affiliation sont automatiquement classées sous le lien <strong>Système (Visite directe / Organique)</strong> dans l'onglet Affiliation.
+            Les visites et conversions sans paramètre <code>?vn_ref</code> sont regroupées sous le <strong>Lien système (Visite directe / Organique)</strong>. Lorsqu'un utilisateur clique sur un lien <code>?vn_ref=CODE</code>, la référence est enregistrée immédiatement (1 visite comptée par visiteur, par lien et par heure) et conservée 30 jours pour attribuer son inscription, son activation et sa conversion payante.
           </p>
         </Section>
 
-        <Section title="2. Installer le script de suivi">
+        <Section title="3. Installer le script de suivi">
           <CopyField label="Script à placer dans le <head> de votre SaaS" value={script} />
           <p>
-            Ce script charge le tracker VisionNet de manière asynchrone et légère (&lt; 2 Ko). Il stocke la référence affiliée <code>vn_ref</code> et un identifiant visiteur <code>vn_vid</code> dans un cookie et le LocalStorage pendant 30 jours.
+            Ce script charge le tracker VisionNet de manière asynchrone et légère (&lt; 2 Ko). Il enregistre automatiquement la visite et stocke <code>vn_ref</code> et <code>vn_vid</code> dans un cookie et le LocalStorage pendant 30 jours.
           </p>
           <Code>{`// Récupération frontend au moment de l'inscription :
 const vnRef = window.VisionNet?.getRef() ?? null;
@@ -288,22 +307,37 @@ const visitorId = window.VisionNet?.getVisitorId() ?? null;
 // Transmettez ces valeurs à votre backend avec le formulaire d'inscription.`}</Code>
         </Section>
 
-        <Section title="3. Envoyer les événements signés">
+        <Section title="4. Envoyer les événements signés">
           <CopyField label="Adresse de réception des webhooks" value={endpoint} />
           <p>
-            Chaque événement serveur doit être authentifié par <code>x-site-id</code>, <code>x-timestamp</code> et <code>x-signature</code>. La signature est le HMAC-SHA256 de <code>timestamp + "." + corps_json</code> calculé avec votre <code>VN_WEBHOOK_SECRET</code>.
+            Chaque événement serveur doit inclure les en-têtes obligatoires <code>x-site-id</code>, <code>x-timestamp</code> (ms ou secondes, tolérance ±5 min) et <code>x-signature</code> (<code>sha256=</code> + HMAC-SHA256 hex de <code>timestamp + "." + corps_json</code>).
           </p>
+          <div className="divide-y rounded-md border px-3">
+            {[
+              ["event_type (obligatoire)", "signup | onboarding_step | activation | subscription_activated | subscription_cancelled"],
+              ["external_user_id (obligatoire)", "Identifiant unique de l'utilisateur dans votre SaaS (chaîne non vide)."],
+              ["vn_ref (recommandé)", "Code affilié récupéré via window.VisionNet?.getRef() ou cookie vn_ref."],
+              ["visitor_id (recommandé)", "Identifiant visiteur via window.VisionNet?.getVisitorId() ou cookie vn_vid."],
+              ["step (si onboarding_step)", "Nom de l'étape d'onboarding complétée (ex: \"profile_setup\")."],
+              ["metadata (optionnel)", "Objet JSON libre ; metadata.name affiche le nom dans Évolution, Événements, PWA et Telegram."],
+            ].map(([field, desc]) => (
+              <div key={field} className="grid gap-1 py-2 text-xs sm:grid-cols-[220px_minmax(0,1fr)]">
+                <code className="font-medium">{field}</code>
+                <span className="text-muted-foreground">{desc}</span>
+              </div>
+            ))}
+          </div>
           <Tabs defaultValue="node" className="min-w-0">
             <TabsList className="grid h-auto w-full grid-cols-3">
               <TabsTrigger value="node">Node.js</TabsTrigger>
               <TabsTrigger value="python">Python</TabsTrigger>
               <TabsTrigger value="curl">cURL</TabsTrigger>
             </TabsList>
-            {[
+            {([
               ["node", node],
               ["python", python],
               ["curl", curl],
-            ].map(([id, code]) => (
+            ] as const).map(([id, code]) => (
               <TabsContent key={id} value={id} className="min-w-0 space-y-2">
                 <div className="flex justify-end">
                   <Button variant="outline" size="sm" onClick={() => copy(code)}>
@@ -317,7 +351,7 @@ const visitorId = window.VisionNet?.getVisitorId() ?? null;
           </Tabs>
         </Section>
 
-        <Section title="4. Événements et statuts supportés">
+        <Section title="5. Événements, activations et conversions">
           <div className="divide-y">
             {EVENTS.map(([event, detail]) => (
               <div key={event} className="grid gap-1 py-3 sm:grid-cols-[220px_minmax(0,1fr)]">
@@ -327,11 +361,14 @@ const visitorId = window.VisionNet?.getVisitorId() ?? null;
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            Astuce : vous pouvez inclure <code className="font-mono">metadata: &#123; name: "Nom" &#125;</code> (notamment sur <code className="font-mono">signup</code>) pour afficher le nom de l'utilisateur à la place de son ID dans <strong>Évolution</strong> et les alertes <strong>Telegram</strong>.
+            Règles : un utilisateur ayant reçu <code>activation</code> est considéré actif (offre gratuite) et n'est plus compté comme bloqué. Le taux de conversion payante correspond à <code>subscription_activated / visites</code> (plafonné à 100 %).
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Astuce : vous pouvez inclure <code className="font-mono">metadata: &#123; name: "Nom" &#125;</code> (notamment sur <code className="font-mono">signup</code>) pour afficher le nom de l'utilisateur à la place de son ID dans <strong>Évolution</strong>, <strong>Événements</strong> et les alertes <strong>Telegram</strong>.
           </p>
         </Section>
 
-        <Section title="5. Réponses HTTP et codes d'erreur">
+        <Section title="6. Réponses HTTP et codes d'erreur">
           <div className="divide-y">
             {ERRORS.map(([status, detail]) => (
               <div key={status} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
@@ -340,12 +377,9 @@ const visitorId = window.VisionNet?.getVisitorId() ?? null;
               </div>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Astuce : vous pouvez inclure <code className="font-mono">metadata: &#123; name: "Nom" &#125;</code> (notamment sur <code className="font-mono">signup</code>) pour afficher le nom de l'utilisateur à la place de son ID dans <strong>Évolution</strong> et les alertes <strong>Telegram</strong>.
-          </p>
         </Section>
 
-        <Section title="6. Prompt d'intégration pour développeur / IA">
+        <Section title="7. Prompt d'intégration pour développeur / IA">
           <p className="text-muted-foreground">
             Copiez ce prompt complet pour le donner à votre développeur ou le coller dans une IA (ChatGPT, Claude, Cursor) afin d'intégrer VisionNet à votre SaaS en quelques minutes.
           </p>

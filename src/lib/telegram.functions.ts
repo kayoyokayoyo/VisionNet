@@ -84,24 +84,3 @@ export const disconnectTelegram = createServerFn({ method: "POST" })
     await audit(context, "telegram.disconnect");
     return { ok: true };
   });
-
-/** Sends a signed test event to the live ingest endpoint with the SaaS's stored secret. */
-export const sendIngestTest = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ saasId: z.string().uuid(), apiKey: z.string().trim().min(10).max(200) }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { data: saas } = await context.supabase.from("saas").select("webhook_secret_encrypted").eq("id", data.saasId).maybeSingle();
-    if (!saas?.webhook_secret_encrypted) throw new Error("SaaS introuvable");
-    const { decrypt, hmacHex } = await import("@/lib/server/crypto");
-    const body = JSON.stringify({ event_type: "onboarding_step", external_user_id: "visionnet_test", step: "test_connexion", timestamp: Date.now(), metadata: { test: true } });
-    const sig = await hmacHex(await decrypt(saas.webhook_secret_encrypted), body);
-    const origin = new URL(getRequest().url).origin;
-    const res = await fetch(`${origin}/api/public/ingest-event`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": data.apiKey, "x-signature": `sha256=${sig}` },
-      body,
-    });
-    const text = await res.text();
-    await audit(context, "docs.test_event", { saas_id: data.saasId, status: res.status });
-    return { status: res.status, body: text.slice(0, 500) };
-  });

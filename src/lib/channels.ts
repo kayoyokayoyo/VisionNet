@@ -7,7 +7,7 @@ export const CHANNELS = [
   { value: "youtube", label: "YouTube" },
   { value: "other", label: "Autre" },
 ] as const;
-const SYSTEM_LABELS: Record<string, string> = { unknown: "Système", invalid: "Système" };
+const SYSTEM_LABELS: Record<string, string> = { unknown: "Lien système", invalid: "Lien système" };
 export type Channel = (typeof CHANNELS)[number]["value"];
 export const channelLabel = (c: string) => CHANNELS.find((x) => x.value === c)?.label ?? SYSTEM_LABELS[c] ?? c;
 

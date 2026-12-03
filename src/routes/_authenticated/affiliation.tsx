@@ -74,7 +74,7 @@ function Page() {
   const linksQ = useQuery({
     queryKey: ["links", saasId],
     enabled: !!saasId,
-    refetchInterval: 15000,
+    refetchInterval: 5000,
     queryFn: async (): Promise<LinkRow[]> => {
       const [{ data: links, error }, { data: stats, error: statsError }] = await Promise.all([
         supabase
@@ -137,8 +137,28 @@ function Page() {
   });
 
   const origin = TRACKING_ORIGIN;
-  const system = (linksQ.data ?? []).filter((r) => r.system_kind === "unknown");
-  const links = (linksQ.data ?? []).filter((r) => !r.system_kind);
+  const allRows = linksQ.data ?? [];
+  const system = allRows.filter((r) => r.system_kind === "unknown");
+  const invalidLinks = allRows.filter(
+    (r) => !r.system_kind && (r.channel === "invalid" || !/^[A-Za-z0-9_-]{4,16}$/.test(r.code ?? "")),
+  );
+  const links = allRows.filter(
+    (r) => !r.system_kind && r.channel !== "invalid" && /^[A-Za-z0-9_-]{4,16}$/.test(r.code ?? ""),
+  );
+
+  const cleanInvalid = useMutation({
+    mutationFn: async () => {
+      if (!invalidLinks.length) return;
+      const ids = invalidLinks.map((r) => r.id);
+      const { error } = await supabase.from("tracking_links").delete().in("id", ids).is("system_kind", null);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Liens invalides supprimés");
+      refresh();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const stats = (r: LinkRow) => (
     <dl className="grid grid-cols-3 gap-3 border-t pt-3 text-sm sm:grid-cols-5">
@@ -221,6 +241,18 @@ function Page() {
         <Skeleton className="h-48" />
       ) : (
         <>
+          {invalidLinks.length ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-xs">
+              <span>
+                {invalidLinks.length} lien{invalidLinks.length > 1 ? "s" : ""} invalide{invalidLinks.length > 1 ? "s" : ""} (sans code exploitable) détecté{invalidLinks.length > 1 ? "s" : ""}.
+              </span>
+              <Button variant="outline" size="sm" onClick={() => cleanInvalid.mutate()} disabled={cleanInvalid.isPending}>
+                <Trash2 className="size-3.5" />
+                Nettoyer
+              </Button>
+            </div>
+          ) : null}
+
           <div className="grid min-w-0 gap-4 xl:grid-cols-2">
             {links.map((r) => {
               const url =
@@ -299,7 +331,7 @@ function Page() {
 
           {system.length ? (
             <section className="mt-8 border-t pt-6">
-              <h2 className="mb-2 text-lg font-semibold">Attribution Système & Organique</h2>
+              <h2 className="mb-2 text-lg font-semibold">Attribution Lien système & Organique</h2>
               <p className="mb-4 text-xs text-muted-foreground">
                 Regroupe automatiquement toutes les visites et conversions arrivées sans paramètre d’affiliation
                 (?vn_ref) ou de façon directe.
@@ -308,9 +340,9 @@ function Page() {
                 {system.map((r) => (
                   <article key={r.id} className="min-w-0 space-y-3 rounded-lg border bg-muted/20 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-medium">Système (Visite directe / Organique)</h3>
+                      <h3 className="font-medium">Lien système (Visite directe / Organique)</h3>
                       <StatusBadge tone="neutral" dot={false}>
-                        Système
+                        Lien système
                       </StatusBadge>
                     </div>
                     <CopyField

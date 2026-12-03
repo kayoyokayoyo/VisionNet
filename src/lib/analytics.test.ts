@@ -62,4 +62,17 @@ describe("analytics", () => {
       userEmail: "jean@example.com",
     });
   });
+  it("resolves real channel from ref_code even if link_id points to system link", () => {
+    const links = [
+      { id: "sys", saas_id: "s1", code: "sys123", channel: "unknown", name: "Système", system_kind: "unknown" },
+      { id: "l_ig", saas_id: "s1", code: "KgNvQ7p", channel: "instagram", name: "IG_Landry", system_kind: null },
+    ];
+    const events: EventRow[] = [
+      { ...ev("u_ig", "signup", "", "sys"), ref_code: "KgNvQ7p" },
+    ];
+    const journeys = userJourneys(links, events);
+    expect(journeys[0]?.channel).toBe("instagram");
+    const flow = sankey(links, [], events, (c) => c, "s1", "channel");
+    expect(flow.sources?.some((s) => s.name === "instagram" && s.signups === 1)).toBe(true);
+  });
 });

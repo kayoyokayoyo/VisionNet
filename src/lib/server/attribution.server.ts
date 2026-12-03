@@ -10,9 +10,20 @@ export async function resolveLink(
   saasId: string,
   opts: { ref?: string | null; visitorId?: string | null; externalUserId?: string | null },
 ): Promise<string | null> {
+  const ref = opts.ref?.trim() ?? "";
+  if (ref) {
+    const { data: direct } = await db
+      .from("tracking_links")
+      .select("id")
+      .eq("saas_id", saasId)
+      .eq("code", ref)
+      .is("system_kind", null)
+      .maybeSingle();
+    if (direct?.id) return direct.id;
+  }
   const { data, error } = await db.rpc("event_source_link", {
     _saas: saasId, _user: opts.externalUserId ?? "", _visitor: opts.visitorId ?? "",
-    _ref: opts.ref ?? "", _link: "00000000-0000-0000-0000-000000000000", _at: new Date().toISOString(),
+    _ref: ref, _link: "00000000-0000-0000-0000-000000000000", _at: new Date().toISOString(),
   });
   if (error) throw new Error(error.message);
   return data || null;

@@ -2,11 +2,36 @@
 /** A visit: legacy /r/ click or tracker "visit" event (from the visits_unified view). */
 export type ClickRow = { link_id: string | null; saas_id?: string | null; created_at: string | null };
 export type EventRow = {
-  saas_id: string; link_id: string | null; event_type: string;
+  saas_id: string; link_id: string | null; ref_code?: string | null; event_type: string;
   external_user_id: string; step: string; created_at: string;
-  metadata?: Record<string, unknown> | null;
+  metadata?: unknown;
 };
-export type LinkMeta = { id: string; saas_id: string; channel: string; name: string };
+export type LinkMeta = {
+  id: string; saas_id: string; code?: string | null;
+  channel: string; name: string; system_kind?: string | null;
+};
+
+function isSystemLink(l: LinkMeta | undefined) {
+  return !l || !!l.system_kind || l.channel === "unknown" || l.channel === "invalid";
+}
+
+function buildLinkLookup(links: LinkMeta[]) {
+  const byId = new Map(links.map((l) => [l.id, l]));
+  const byCode = new Map<string, LinkMeta>();
+  for (const l of links) {
+    if (l.code && !isSystemLink(l)) byCode.set(`${l.saas_id}:${l.code}`, l);
+  }
+  return {
+    byId,
+    resolveEvent: (e: EventRow): LinkMeta | undefined => {
+      if (e.ref_code) {
+        const byRef = byCode.get(`${e.saas_id}:${e.ref_code}`);
+        if (byRef) return byRef;
+      }
+      return e.link_id ? byId.get(e.link_id) : undefined;
+    },
+  };
+}
 
 const uniq = (rows: EventRow[], type: string) =>
   new Set(rows.filter((e) => e.event_type === type).map((e) => `${e.saas_id}:${e.external_user_id}`)).size;
@@ -37,12 +62,12 @@ export function dailySeries(from: Date, to: Date, clicks: ClickRow[], events: Ev
 function dayKey(d: Date) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
 export function channelStats(links: LinkMeta[], clicks: ClickRow[], events: EventRow[]) {
-  const ch = new Map(links.map((l) => [l.id, l.channel]));
+  const lookup = buildLinkLookup(links);
   const out = new Map<string, { channel: string; clicks: number; signups: number; subscriptions: number; share: number }>();
   const get = (c: string) => { let r = out.get(c); if (!r) { r = { channel: c, clicks: 0, signups: 0, subscriptions: 0, share: 0 }; out.set(c, r); } return r; };
-  for (const c of clicks) get(c.link_id ? ch.get(c.link_id) ?? "unknown" : "unknown").clicks++;
+  for (const c of clicks) get(c.link_id ? lookup.byId.get(c.link_id)?.channel ?? "unknown" : "unknown").clicks++;
   for (const e of events) {
-    const c = e.link_id ? ch.get(e.link_id) ?? "unknown" : "unknown";
+    const c = lookup.resolveEvent(e)?.channel ?? "unknown";
     if (e.event_type === "signup") get(c).signups++;
     if (e.event_type === "subscription_activated") get(c).subscriptions++;
   }
@@ -144,16 +169,14 @@ export function sankey(
   groupBy: "channel" | "link" = "channel",
 ): FlowData {
   const saasLinks = links.filter((l) => l.saas_id === saasId);
-  const linkById = new Map(saasLinks.map((l) => [l.id, l]));
-  const saasClicks = clicks.filter((c) => (c.saas_id ? c.saas_id === saasId : !!c.link_id && linkById.has(c.link_id)));
+  const lookup = buildLinkLookup(saasLinks);
+  const saasClicks = clicks.filter((c) => (c.saas_id ? c.saas_id === saasId : !!c.link_id && lookup.byId.has(c.link_id)));
   const saasEvents = events.filter((e) => e.saas_id === saasId);
 
-  const sourceInfo = (linkId: string | null) => {
-    const l = linkId ? linkById.get(linkId) : undefined;
+  const sourceFromLink = (l: LinkMeta | undefined) => {
     if (groupBy === "link") {
-      if (!l) return { key: "sys", name: "Système" };
-      const isSys = l.channel === "unknown" || l.channel === "invalid";
-      return { key: `l:${l.id}`, name: isSys ? "Système" : l.name };
+      if (isSystemLink(l)) return { key: "sys", name: "Lien système" };
+      return { key: `l:${l!.id}`, name: l!.name };
     }
     const ch = l?.channel ?? "unknown";
     return { key: `c:${ch}`, name: channelLabel(ch) };
@@ -162,7 +185,7 @@ export function sankey(
   // Count visits per source
   const visitsBySrc = new Map<string, { name: string; count: number }>();
   for (const c of saasClicks) {
-    const s = sourceInfo(c.link_id);
+    const s = sourceFromLink(c.link_id ? lookup.byId.get(c.link_id) : undefined);
     const cur = visitsBySrc.get(s.key) ?? { name: s.name, count: 0 };
     cur.count++;
     visitsBySrc.set(s.key, cur);
@@ -172,14 +195,14 @@ export function sankey(
   type UserFlow = { srcKey: string; srcName: string; stage: JourneyStage; cancelled: boolean };
   const users = new Map<string, UserFlow>();
   for (const e of [...saasEvents].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-    const s = sourceInfo(e.link_id);
+    const s = sourceFromLink(lookup.resolveEvent(e));
     let u = users.get(e.external_user_id);
     if (!u) {
       u = { srcKey: s.key, srcName: s.name, stage: 0, cancelled: false };
       users.set(e.external_user_id, u);
     }
-    if (u.srcKey === "c:unknown" || u.srcKey === "sys" || u.srcName === "Système") {
-      if (s.name !== "Système") {
+    if (u.srcKey === "c:unknown" || u.srcKey === "c:invalid" || u.srcKey === "sys" || u.srcName === "Lien système") {
+      if (s.name !== "Lien système") {
         u.srcKey = s.key;
         u.srcName = s.name;
       }
@@ -228,7 +251,7 @@ export function sankey(
   for (const srcKey of allSrcKeys) {
     const vInfo = visitsBySrc.get(srcKey);
     const uList = usersBySrc.get(srcKey) ?? [];
-    const srcName = uList[0]?.srcName ?? vInfo?.name ?? "Système";
+    const srcName = uList[0]?.srcName ?? vInfo?.name ?? "Lien système";
     const sIdx = node(`src:${srcKey}`, srcName, 0, "source");
 
     const visits = vInfo?.count ?? 0;
@@ -297,22 +320,23 @@ export type Journey = {
   firstAt: string; lastAt: string; events: EventRow[];
 };
 
-function readMetaStr(meta: Record<string, unknown> | null | undefined, keys: string[]): string | null {
-  if (!meta || typeof meta !== "object") return null;
+function readMetaStr(meta: unknown, keys: string[]): string | null {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
+  const obj = meta as Record<string, unknown>;
   for (const k of keys) {
-    const v = meta[k];
+    const v = obj[k];
     if (typeof v === "string" && v.trim()) return v.trim();
   }
   return null;
 }
 
-export function eventUserName(meta: Record<string, unknown> | null | undefined): string | null {
+export function eventUserName(meta: unknown): string | null {
   return readMetaStr(meta, ["name", "full_name", "user_name", "username", "display_name"]);
 }
 
 /** One journey per (SaaS, external user): events sorted, furthest stage reached (1 signup, 2 onboarding, 3 subscribed). */
 export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
-  const linkCh = new Map(links.map((l) => [l.id, l.channel]));
+  const lookup = buildLinkLookup(links);
   const map = new Map<string, Journey>();
   for (const e of [...events].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const k = `${e.saas_id}:${e.external_user_id}`;
@@ -323,7 +347,7 @@ export function userJourneys(links: LinkMeta[], events: EventRow[]): Journey[] {
     if (metaName) j.userName = metaName;
     const metaEmail = readMetaStr(e.metadata, ["email", "user_email"]);
     if (metaEmail) j.userEmail = metaEmail;
-    const channel = e.link_id ? linkCh.get(e.link_id) ?? "unknown" : "unknown";
+    const channel = lookup.resolveEvent(e)?.channel ?? "unknown";
     if (!j.channel || j.channel === "unknown" || j.channel === "invalid") j.channel = channel;
     const st: JourneyStage = e.event_type === "subscription_activated" ? 3 : e.event_type === "onboarding_step" || e.event_type === "activation" ? 2 : e.event_type === "signup" ? 1 : 0;
     if (st > j.stage) j.stage = st;
