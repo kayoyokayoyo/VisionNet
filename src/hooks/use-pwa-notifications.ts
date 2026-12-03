@@ -1,12 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { eventUserName } from "@/lib/analytics";
 
-const STORAGE_KEY = "vn_unread_count";
-const POLL_MS = 15000;
+const NOTIFS_KEY = "vn_notifications_v1";
+const LAST_SEEN_KEY = "vn_last_seen_event_at";
+const MAX_ITEMS = 25;
+const POLL_MS = 12000;
 
-type EventNotif = {
+export type PwaNotificationItem = {
+  id: string;
+  eventType: string;
+  title: string;
+  description: string;
+  saasName: string;
+  createdAt: string;
+  read: boolean;
+};
+
+type EventRow = {
   id: string;
   saas_id: string;
   event_type: string;
@@ -23,58 +35,118 @@ const EVENT_TITLES: Record<string, { title: string; toastTone: "success" | "info
   subscription_cancelled: { title: "Abonnement annulé", toastTone: "warning" },
 };
 
-function applyAppBadge(count: number) {
+function readStoredNotifs(): PwaNotificationItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(NOTIFS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, MAX_ITEMS) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readLastSeen(): string {
+  if (typeof window === "undefined") return new Date().toISOString();
+  const saved = window.localStorage.getItem(LAST_SEEN_KEY);
+  if (saved && !Number.isNaN(Date.parse(saved))) return saved;
+  const now = new Date().toISOString();
+  window.localStorage.setItem(LAST_SEEN_KEY, now);
+  return now;
+}
+
+async function syncAppBadge(count: number, swReg: ServiceWorkerRegistration | null) {
   if (typeof navigator === "undefined") return;
   const nav = navigator as Navigator & {
     setAppBadge?: (contents?: number) => Promise<void>;
     clearAppBadge?: () => Promise<void>;
   };
-  if (count > 0 && typeof nav.setAppBadge === "function") {
-    nav.setAppBadge(count).catch(() => undefined);
-  } else if (count === 0 && typeof nav.clearAppBadge === "function") {
-    nav.clearAppBadge().catch(() => undefined);
+  try {
+    if (count > 0 && typeof nav.setAppBadge === "function") {
+      await nav.setAppBadge(count);
+    } else if (count <= 0 && typeof nav.clearAppBadge === "function") {
+      await nav.clearAppBadge();
+    }
+  } catch {
+    // Ignore on browsers that restrict window-level badging
+  }
+
+  try {
+    const reg = swReg ?? (await navigator.serviceWorker?.ready);
+    reg?.active?.postMessage({ type: "SET_BADGE", count });
+  } catch {
+    // Ignore if SW is not active yet
   }
 }
 
-function readStoredCount(): number {
-  if (typeof window === "undefined") return 0;
-  const raw = Number(window.localStorage.getItem(STORAGE_KEY) ?? "0");
-  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
-}
-
 export function usePwaNotifications(enabled: boolean) {
-  const [unreadCount, setUnreadCount] = useState<number>(() => readStoredCount());
+  const [notifications, setNotifications] = useState<PwaNotificationItem[]>(() => readStoredNotifs());
   const [permission, setPermission] = useState<NotificationPermission>(() =>
     typeof Notification !== "undefined" ? Notification.permission : "default",
   );
 
   const swRef = useRef<ServiceWorkerRegistration | null>(null);
-  const seenIdsRef = useRef<Set<string>>(new Set());
-  const lastCheckedRef = useRef<string>(new Date().toISOString());
+  const seenIdsRef = useRef<Set<string>>(new Set(readStoredNotifs().map((n) => n.id)));
+  const lastCheckedRef = useRef<string>(readLastSeen());
   const saasNamesRef = useRef<Map<string, string>>(new Map());
   const userNamesRef = useRef<Map<string, string>>(new Map());
 
-  // Keep localStorage + PWA App Badge in sync with unreadCount
+  const unreadCount = useMemo(
+    () => notifications.reduce((acc, n) => acc + (n.read ? 0 : 1), 0),
+    [notifications],
+  );
+
+  // Persist notifications & sync OS/PWA badge whenever list changes
   useEffect(() => {
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, String(unreadCount));
+      window.localStorage.setItem(NOTIFS_KEY, JSON.stringify(notifications));
     }
-    applyAppBadge(unreadCount);
-  }, [unreadCount]);
+    syncAppBadge(unreadCount, swRef.current);
+  }, [notifications, unreadCount]);
 
-  // Register lightweight service worker
+  // Multi-tab sync via localStorage events
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === NOTIFS_KEY) {
+        setNotifications(readStoredNotifs());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // Register & keep Service Worker fresh
   useEffect(() => {
     if (!enabled || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    let active = true;
     navigator.serviceWorker
       .register("/sw.js")
-      .then((reg) => {
-        swRef.current = reg;
+      .then(async (reg) => {
+        await reg.update().catch(() => undefined);
+        const readyReg = await navigator.serviceWorker.ready.catch(() => reg);
+        if (active) {
+          swRef.current = readyReg;
+          syncAppBadge(unreadCount, readyReg);
+        }
       })
       .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [enabled]);
 
-  const clearBadge = useCallback(() => {
-    setUnreadCount(0);
+  const markAllRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => (n.read ? n : { ...n, read: true })));
+  }, []);
+
+  const markRead = useCallback((id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  }, []);
+
+  const clearAll = useCallback(() => {
+    setNotifications([]);
   }, []);
 
   const requestPermission = useCallback(async () => {
@@ -82,7 +154,9 @@ export function usePwaNotifications(enabled: boolean) {
     const res = await Notification.requestPermission();
     setPermission(res);
     if (res === "granted") {
-      toast.success("Notifications activées");
+      toast.success("Notifications PWA activées");
+    } else if (res === "denied") {
+      toast.error("Notifications bloquées par le navigateur");
     }
     return res;
   }, []);
@@ -90,7 +164,6 @@ export function usePwaNotifications(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
-    // Cache SaaS names for clean notification labels
     supabase
       .from("saas")
       .select("id, name")
@@ -100,18 +173,23 @@ export function usePwaNotifications(enabled: boolean) {
         }
       });
 
-    const handleNewEvent = (ev: EventNotif) => {
+    const handleNewEvent = (ev: EventRow, silentToast = false) => {
       if (!ev.id || seenIdsRef.current.has(ev.id)) return;
       seenIdsRef.current.add(ev.id);
+
       if (ev.created_at > lastCheckedRef.current) {
         lastCheckedRef.current = ev.created_at;
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(LAST_SEEN_KEY, ev.created_at);
+        }
       }
+
+      const rawMeta = ev.metadata as Record<string, unknown> | null | undefined;
+      if (rawMeta?.["vn_test"] || rawMeta?.["sandbox_test"]) return;
 
       const uKey = `${ev.saas_id}:${ev.external_user_id}`;
       const metaName = eventUserName(ev.metadata);
-      if (metaName) {
-        userNamesRef.current.set(uKey, metaName);
-      }
+      if (metaName) userNamesRef.current.set(uKey, metaName);
 
       const meta = EVENT_TITLES[ev.event_type];
       if (!meta) return;
@@ -123,19 +201,30 @@ export function usePwaNotifications(enabled: boolean) {
         (ev.external_user_id.length > 20
           ? `${ev.external_user_id.slice(0, 16)}…`
           : ev.external_user_id);
-      const body = `${saasName} · ${userLabel}${ev.step ? ` (${ev.step})` : ""}`;
+      const description = `${saasName} · ${userLabel}${ev.step ? ` (${ev.step})` : ""}`;
 
-      setUnreadCount((c) => c + 1);
+      const item: PwaNotificationItem = {
+        id: ev.id,
+        eventType: ev.event_type,
+        title: meta.title,
+        description,
+        saasName,
+        createdAt: ev.created_at,
+        read: false,
+      };
 
-      if (meta.toastTone === "success") {
-        toast.success(meta.title, { description: body });
-      } else if (meta.toastTone === "warning") {
-        toast.warning(meta.title, { description: body });
-      } else {
-        toast.info(meta.title, { description: body });
+      setNotifications((prev) => [item, ...prev.filter((x) => x.id !== ev.id)].slice(0, MAX_ITEMS));
+
+      if (!silentToast) {
+        if (meta.toastTone === "success") {
+          toast.success(meta.title, { description });
+        } else if (meta.toastTone === "warning") {
+          toast.warning(meta.title, { description });
+        } else {
+          toast.info(meta.title, { description });
+        }
       }
 
-      // Send OS/PWA notification when tab is in background and permission granted
       if (
         typeof document !== "undefined" &&
         document.hidden &&
@@ -143,13 +232,19 @@ export function usePwaNotifications(enabled: boolean) {
         Notification.permission === "granted"
       ) {
         const options: NotificationOptions = {
-          body,
+          body: description,
           icon: "/icon-192.png",
           badge: "/icon-192.png",
           tag: `vn-${ev.event_type}-${ev.id}`,
           data: { url: "/evenements" },
         };
-        if (swRef.current) {
+        if (swRef.current?.active) {
+          swRef.current.active.postMessage({
+            type: "SHOW_NOTIFICATION",
+            title: meta.title,
+            options,
+          });
+        } else if (swRef.current) {
           swRef.current.showNotification(meta.title, options).catch(() => undefined);
         } else {
           new Notification(meta.title, options);
@@ -157,44 +252,56 @@ export function usePwaNotifications(enabled: boolean) {
       }
     };
 
-    // 1) Instant Supabase Realtime listener
     const channel = supabase
       .channel("pwa-events-badge")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "events" },
         (payload) => {
-          const row = payload.new as EventNotif | undefined;
+          const row = payload.new as EventRow | undefined;
           if (row) handleNewEvent(row);
         },
       )
       .subscribe();
 
-    // 2) Lightweight 15s fallback poll for environments without Realtime publication enabled
-    const poll = async () => {
+    const poll = async (silentToast = false) => {
       const { data } = await supabase
         .from("events")
         .select("id, saas_id, event_type, external_user_id, step, metadata, created_at")
         .in("event_type", ["signup", "activation", "subscription_activated", "subscription_cancelled"])
         .gt("created_at", lastCheckedRef.current)
         .order("created_at", { ascending: true })
-        .limit(20);
+        .limit(25);
       if (data) {
-        for (const ev of data) handleNewEvent(ev as EventNotif);
+        for (const ev of data) handleNewEvent(ev as EventRow, silentToast);
       }
     };
-    const interval = setInterval(poll, POLL_MS);
+
+    // Catch up immediately on mount (quietly without toast flood)
+    poll(true);
+    const interval = setInterval(() => poll(false), POLL_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        poll(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
       supabase.removeChannel(channel);
     };
   }, [enabled]);
 
   return {
+    notifications,
     unreadCount,
     permission,
-    clearBadge,
+    markAllRead,
+    markRead,
+    clearAll,
     requestPermission,
   };
 }

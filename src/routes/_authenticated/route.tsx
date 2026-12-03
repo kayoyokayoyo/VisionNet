@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { Logo } from "@/components/app/logo";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { Bell, LogOut, RefreshCw, ShieldOff } from "lucide-react";
+import { LogOut, RefreshCw, ShieldOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { clearAdminCache, ensureValidAdminSession } from "@/hooks/use-auth";
 import { usePwaNotifications } from "@/hooks/use-pwa-notifications";
+import { NotificationCenter } from "@/components/app/notification-center";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,7 +34,15 @@ function AppLayout() {
   const { user, isAdmin } = Route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
-  const { unreadCount, permission, clearBadge, requestPermission } = usePwaNotifications(isAdmin);
+  const {
+    notifications,
+    unreadCount,
+    permission,
+    markAllRead,
+    markRead,
+    clearAll,
+    requestPermission,
+  } = usePwaNotifications(isAdmin);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -76,45 +85,15 @@ function AppLayout() {
           <Logo className="md:hidden" showMark={false} />
           <div className="ml-auto flex items-center gap-1">
             <span className="mr-2 hidden max-w-48 truncate text-sm text-muted-foreground sm:inline">{user.email}</span>
-            <Button
-              variant={unreadCount === 0 && permission === "default" ? "outline" : "ghost"}
-              size={unreadCount === 0 && permission === "default" ? "sm" : "icon"}
-              className={unreadCount === 0 && permission === "default" ? "relative h-8 gap-1.5 px-2.5 text-xs" : "relative"}
-              onClick={async () => {
-                if (unreadCount > 0) {
-                  clearBadge();
-                  navigate({ to: "/evenements" });
-                  return;
-                }
-                if (permission === "default") {
-                  await requestPermission();
-                } else {
-                  navigate({ to: "/evenements" });
-                }
-              }}
-              aria-label={
-                unreadCount > 0
-                  ? `${unreadCount} nouvelle${unreadCount > 1 ? "s" : ""} notification${unreadCount > 1 ? "s" : ""}`
-                  : permission === "default"
-                    ? "Activer les notifications"
-                    : "Événements"
-              }
-              title={
-                unreadCount > 0
-                  ? `${unreadCount} nouveau${unreadCount > 1 ? "x" : ""} événement${unreadCount > 1 ? "s" : ""} — cliquer pour voir`
-                  : permission === "default"
-                    ? "Activer les notifications PWA"
-                    : "Voir les événements"
-              }
-            >
-              <Bell className="size-4" />
-              {unreadCount === 0 && permission === "default" && <span>Activer</span>}
-              {unreadCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums">
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              )}
-            </Button>
+            <NotificationCenter
+              notifications={notifications}
+              unreadCount={unreadCount}
+              permission={permission}
+              onMarkAllRead={markAllRead}
+              onMarkRead={markRead}
+              onClearAll={clearAll}
+              onRequestPermission={requestPermission}
+            />
             <ThemeToggle />
             <Button variant="ghost" size="icon" onClick={logout} aria-label="Se déconnecter">
               <LogOut className="size-4" />

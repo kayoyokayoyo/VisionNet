@@ -6,27 +6,57 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+async function syncBadge(count) {
+  try {
+    if (self.navigator) {
+      if (count > 0 && typeof self.navigator.setAppBadge === "function") {
+        await self.navigator.setAppBadge(count);
+      } else if (count <= 0 && typeof self.navigator.clearAppBadge === "function") {
+        await self.navigator.clearAppBadge();
+      }
+    }
+    if (count <= 0 && self.registration && typeof self.registration.getNotifications === "function") {
+      const list = await self.registration.getNotifications();
+      for (const n of list) n.close();
+    }
+  } catch {
+    // Ignore unsupported platform errors
+  }
+}
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "SET_BADGE") {
+    event.waitUntil(syncBadge(Number(data.count) || 0));
+  } else if (data.type === "SHOW_NOTIFICATION" && self.registration) {
+    event.waitUntil(
+      self.registration.showNotification(String(data.title || "VisionNet"), data.options || {}),
+    );
+  }
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  if (self.navigator && typeof self.navigator.clearAppBadge === "function") {
-    self.navigator.clearAppBadge().catch(() => undefined);
-  }
   const targetUrl = event.notification.data?.url || "/evenements";
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    (async () => {
+      await syncBadge(0);
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of clients) {
         if ("focus" in client) {
-          client.focus();
+          await client.focus();
           if ("navigate" in client && targetUrl) {
-            client.navigate(targetUrl).catch(() => undefined);
+            await client.navigate(targetUrl).catch(() => undefined);
           }
           return;
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        await self.clients.openWindow(targetUrl);
       }
-    }),
+    })(),
   );
 });
