@@ -277,23 +277,28 @@ export async function askVisionNetAssistant(
   try {
     let text = "";
     if (aiProvider === "gemini" && emailCfg?.config.ai_api_key) {
-      const model = emailCfg.config.ai_model?.trim() || "gemini-2.5-flash";
+      const primary = emailCfg.config.ai_model?.trim() || "gemini-3.5-flash-lite";
+      const candidates = primary === "gemini-3.5-flash-lite" ? [primary] : [primary, "gemini-3.5-flash-lite", "gemini-2.5-flash"];
       const contents = [
         ...history.slice(-6).map((h) => ({ role: h.role, parts: [{ text: h.text }] })),
         { role: "user", parts: [{ text: `${sysPrompt}\n\n${userMsg}` }] },
       ];
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(emailCfg.config.ai_api_key)}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          signal: AbortSignal.timeout(20000),
-          body: JSON.stringify({ contents, generationConfig: { temperature: 0.35 } }),
-        },
-      );
-      if (res.ok) {
-        const json = (await res.json()) as any;
-        text = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      for (const model of candidates) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(emailCfg.config.ai_api_key)}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({ contents, generationConfig: { temperature: 0.35 } }),
+          },
+        );
+        if (res.status === 404) continue;
+        if (res.ok) {
+          const json = (await res.json()) as any;
+          text = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+        }
+        break;
       }
     } else if (
       (aiProvider === "openai" && emailCfg?.config.ai_api_key) ||

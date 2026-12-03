@@ -87,28 +87,39 @@ export async function sendSmtpEmail(opts: {
     port: opts.port,
     secure: useSecure,
     requireTLS: opts.port === 587,
+    family: 4,
     auth: {
       user: opts.user,
       pass: opts.pass,
     },
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 20000,
-  });
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  } as nodemailer.TransportOptions);
 
-  await transporter.sendMail({
-    from: opts.from,
-    to: opts.to,
-    subject: opts.subject,
-    html: opts.html,
-    attachments: [
-      {
-        filename: opts.attachmentFilename,
-        content: Buffer.from(opts.attachmentHtml, "utf8"),
-        contentType: "text/html; charset=utf-8",
-      },
-    ],
-  });
+  try {
+    await transporter.sendMail({
+      from: opts.from,
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      attachments: [
+        {
+          filename: opts.attachmentFilename,
+          content: Buffer.from(opts.attachmentHtml, "utf8"),
+          contentType: "text/html; charset=utf-8",
+        },
+      ],
+    });
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (/535|BadCredentials|Username and Password not accepted/i.test(msg)) {
+      throw new Error(
+        "Identifiants SMTP refusés : pour Gmail, utilisez un Mot de passe d'application Google (16 caractères), pas votre mot de passe habituel.",
+      );
+    }
+    throw err;
+  }
 }
 
 export function isReportDue(cfg: EmailIntegrationConfig, now = new Date()): boolean {

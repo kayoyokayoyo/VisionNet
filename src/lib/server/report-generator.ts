@@ -167,23 +167,28 @@ async function generateAiInsights(
 
     if (ai.provider === "gemini") {
       if (!ai.apiKey) return fallback;
-      const model = ai.model?.trim() || "gemini-2.5-flash";
-      providerLabel = `Gemini (${model})`;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ai.apiKey)}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          signal: AbortSignal.timeout(25000),
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.25 },
-          }),
-        },
-      );
-      if (!res.ok) return fallback;
-      const json = (await res.json()) as any;
-      rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      const primary = ai.model?.trim() || "gemini-3.5-flash-lite";
+      const candidates = primary === "gemini-3.5-flash-lite" ? [primary] : [primary, "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+      for (const model of candidates) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ai.apiKey)}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.25 },
+            }),
+          },
+        );
+        if (res.status === 404) continue;
+        if (!res.ok) return fallback;
+        const json = (await res.json()) as any;
+        rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+        providerLabel = `Gemini (${model})`;
+        break;
+      }
     } else if (ai.provider === "openai" || ai.provider === "lovable") {
       const apiKey = ai.provider === "lovable" ? process.env["LOVABLE_API_KEY"] : ai.apiKey;
       if (!apiKey) return fallback;

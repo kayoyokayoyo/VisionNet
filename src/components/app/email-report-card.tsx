@@ -449,7 +449,7 @@ export function EmailReportCard() {
                       id="em-ai-model"
                       value={aiModel}
                       onChange={(e) => setAiModel(e.target.value)}
-                      placeholder={aiProvider === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini"}
+                      placeholder={aiProvider === "gemini" ? "gemini-3.5-flash-lite" : "gpt-4o-mini"}
                     />
                   </div>
                 </div>
