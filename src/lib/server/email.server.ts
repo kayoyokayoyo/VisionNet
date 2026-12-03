@@ -95,7 +95,7 @@ export async function sendSmtpEmail(opts: {
     connectionTimeout: 10000,
     greetingTimeout: 10000,
     socketTimeout: 15000,
-  } as nodemailer.TransportOptions);
+  } as any);
 
   try {
     await transporter.sendMail({
