@@ -35,11 +35,11 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
   const retPct = data.uniqueVisitors > 0 ? Math.round((data.returningVisitors / data.uniqueVisitors) * 100) : 0;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label={`Nouveaux (${newPct}%)`} value={data.newVisitors} icon={UserPlus} loading={loading} />
-        <StatCard label={`Récurrents (${retPct}%)`} value={data.returningVisitors} icon={UserCheck} loading={loading} />
-        <StatCard label="Taux de rétention" value={`${data.retentionRate}%`} icon={Repeat} loading={loading} />
+    <div className="min-w-0 space-y-4">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+        <StatCard label={`Nouveaux · ${newPct}%`} value={data.newVisitors} icon={UserPlus} loading={loading} />
+        <StatCard label={`Récurrents · ${retPct}%`} value={data.returningVisitors} icon={UserCheck} loading={loading} />
+        <StatCard label="Rétention" value={`${data.retentionRate}%`} icon={Repeat} loading={loading} />
         <StatCard
           label="Délai médian abo."
           value={
@@ -54,11 +54,11 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Card className="gap-0 p-5 sm:p-6">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card className="min-w-0 gap-0 overflow-hidden p-4 sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">Nouveaux vs récurrents</h2>
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <span className="size-2 rounded-full bg-chart-1" />
                 Nouveaux
@@ -70,12 +70,12 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
             </div>
           </div>
           {loading ? (
-            <Skeleton className="h-56 w-full" />
+            <Skeleton className="h-52 w-full sm:h-56" />
           ) : data.uniqueVisitors === 0 ? (
             <EmptyState icon={UserPlus} title="Aucune donnée" />
           ) : (
-            <ChartContainer config={dailyConfig} className="h-56 w-full">
-              <BarChart data={data.daily} margin={{ left: -20, right: 8 }}>
+            <ChartContainer config={dailyConfig} className="h-52 w-full min-w-0 sm:h-56">
+              <BarChart data={data.daily} margin={{ left: -24, right: 6, top: 4 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="date"
@@ -84,7 +84,7 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
                   minTickGap={24}
                   tickFormatter={(v: string) => format(new Date(v), "d MMM", { locale: fr })}
                 />
-                <YAxis tickLine={false} axisLine={false} allowDecimals={false} />
+                <YAxis tickLine={false} axisLine={false} allowDecimals={false} width={32} />
                 <ChartTooltip content={<ChartTooltipContent />} />
                 <Bar dataKey="nouveaux" stackId="a" fill="var(--color-nouveaux)" />
                 <Bar dataKey="recurrents" stackId="a" fill="var(--color-recurrents)" radius={[4, 4, 0, 0]} />
@@ -93,18 +93,18 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
           )}
         </Card>
 
-        <Card className="gap-0 p-5 sm:p-6">
-          <h2 className="mb-4 text-sm font-medium">Courbe de rétention moyenne</h2>
+        <Card className="min-w-0 gap-0 overflow-hidden p-4 sm:p-6">
+          <h2 className="mb-4 text-sm font-medium">Courbe de rétention</h2>
           {loading ? (
-            <Skeleton className="h-56 w-full" />
+            <Skeleton className="h-52 w-full sm:h-56" />
           ) : data.cohortCurve.length < 2 ? (
             <EmptyState icon={Repeat} title="Horizon insuffisant" />
           ) : (
-            <ChartContainer config={curveConfig} className="h-56 w-full">
-              <LineChart data={data.cohortCurve} margin={{ left: -20, right: 12 }}>
+            <ChartContainer config={curveConfig} className="h-52 w-full min-w-0 sm:h-56">
+              <LineChart data={data.cohortCurve} margin={{ left: -16, right: 12, top: 4 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="horizon" tickLine={false} axisLine={false} />
-                <YAxis tickLine={false} axisLine={false} domain={[0, 100]} unit="%" />
+                <YAxis tickLine={false} axisLine={false} domain={[0, 100]} unit="%" width={40} />
                 <ChartTooltip content={<ChartTooltipContent />} />
                 <Line dataKey="rate" type="monotone" stroke="var(--color-rate)" strokeWidth={2.5} dot={{ r: 3 }} />
               </LineChart>
@@ -113,15 +113,15 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
         </Card>
       </div>
 
-      <Card className="gap-0 p-5 sm:p-6">
+      <Card className="min-w-0 gap-0 overflow-hidden p-4 sm:p-6">
         <h2 className="mb-4 text-sm font-medium">Cohortes hebdomadaires</h2>
         {loading ? (
           <Skeleton className="h-44 w-full" />
         ) : !data.cohorts.length ? (
           <EmptyState icon={Repeat} title="Aucune cohorte disponible" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <table className="w-full min-w-[440px] text-xs">
               <thead className="text-left text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Semaine</th>
@@ -155,18 +155,18 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
         )}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="gap-0 p-5 sm:p-6">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="min-w-0 gap-0 overflow-hidden p-4 sm:p-6">
           <h2 className="mb-4 text-sm font-medium">Fréquence des visites</h2>
           {loading ? (
             <Skeleton className="h-36 w-full" />
           ) : (
             <div className="space-y-2.5">
               {data.frequencyBuckets.map((b) => (
-                <div key={b.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{b.label}</span>
-                    <span className="tabular-nums text-muted-foreground">
+                <div key={b.label} className="min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-medium">{b.label}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
                       {b.users} ({b.share}%)
                     </span>
                   </div>
@@ -179,17 +179,17 @@ export function RetentionPanel({ data, loading }: { data: RetentionSummary; load
           )}
         </Card>
 
-        <Card className="gap-0 p-5 sm:p-6">
+        <Card className="min-w-0 gap-0 overflow-hidden p-4 sm:p-6">
           <h2 className="mb-4 text-sm font-medium">Actions par visiteur ({data.avgEventsPerUser} moy.)</h2>
           {loading ? (
             <Skeleton className="h-36 w-full" />
           ) : (
             <div className="space-y-2.5">
               {data.engagementBuckets.map((b) => (
-                <div key={b.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{b.label}</span>
-                    <span className="tabular-nums text-muted-foreground">
+                <div key={b.label} className="min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-medium">{b.label}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
                       {b.users} ({b.share}%)
                     </span>
                   </div>
