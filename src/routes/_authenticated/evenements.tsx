@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ListRowsSkeleton } from "@/components/app/loading-skeletons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
@@ -327,8 +328,8 @@ function Page() {
 
           <Card className="min-w-0 overflow-hidden p-0">
             {loading ? (
-              <div className="space-y-2 p-4">
-                {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14 w-full" />)}
+              <div className="p-4">
+                <ListRowsSkeleton count={6} />
               </div>
             ) : !filtered.length ? (
               <div className="p-6">

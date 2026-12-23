@@ -8,7 +8,8 @@ import { usePwaNotifications } from "@/hooks/use-pwa-notifications";
 import { NotificationCenter } from "@/components/app/notification-center";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AppShellSkeleton } from "@/components/app/loading-skeletons";
+import { NavigationProgress } from "@/components/app/navigation-progress";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 
@@ -24,9 +25,7 @@ export const Route = createFileRoute("/_authenticated")({
     }
     return { user: { id: auth.user.id, email: auth.user.email }, isAdmin: auth.isAdmin };
   },
-  pendingComponent: () => (
-    <div className="flex min-h-screen items-center justify-center"><Skeleton className="h-8 w-40" /></div>
-  ),
+  pendingComponent: AppShellSkeleton,
   component: AppLayout,
 });
 
@@ -80,6 +79,7 @@ function AppLayout() {
 
   return (
     <SidebarProvider>
+      <NavigationProgress />
       <AppSidebar />
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur sm:px-8">
@@ -104,7 +104,7 @@ function AppLayout() {
             </Button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10 lg:px-10">
+        <main className="animate-fade-in mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10 lg:px-10">
           <Outlet />
         </main>
       </SidebarInset>

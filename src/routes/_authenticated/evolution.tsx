@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ListRowsSkeleton } from "@/components/app/loading-skeletons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -305,8 +306,8 @@ function Page() {
             <span>Progression</span>
           </div>
           {q.isLoading ? (
-            <div className="space-y-2 p-4">
-              {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
+            <div className="p-4">
+              <ListRowsSkeleton count={4} />
             </div>
           ) : !list.length ? (
             <div className="p-4 sm:p-6">

@@ -8,6 +8,8 @@ import { useSession } from "@/hooks/use-auth";
 import { PageHeader } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
 import { ThemeToggle } from "@/components/app/theme-toggle";
+import { ErrorState } from "@/components/app/error-state";
+import { ListRowsSkeleton } from "@/components/app/loading-skeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,10 +173,17 @@ function Page() {
         <Card>
           <CardHeader><CardTitle>Journal d'activité</CardTitle><CardDescription>Les 20 dernières actions.</CardDescription></CardHeader>
           <CardContent>
-            {logs.isLoading ? <Loader2 className="size-4 animate-spin" /> : !logs.data?.length ? (
+            {logs.isLoading ? (
+              <ListRowsSkeleton count={4} />
+            ) : logs.isError ? (
+              <ErrorState
+                title="Impossible de charger le journal"
+                onRetry={() => logs.refetch()}
+              />
+            ) : !logs.data?.length ? (
               <p className="text-sm text-muted-foreground">Aucune activité pour l'instant.</p>
             ) : (
-              <ul className="divide-y rounded-md border text-sm">
+              <ul className="animate-fade-in divide-y rounded-md border text-sm">
                 {logs.data.map((l) => (
                   <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-3">
                     <span className="min-w-0 truncate">{ACTIONS[l.action] ?? l.action}</span>

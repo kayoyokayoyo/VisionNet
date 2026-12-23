@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/app/error-state";
+import { CardGridSkeleton } from "@/components/app/loading-skeletons";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/saas")({
@@ -61,7 +62,7 @@ type EditableSaas = { id: string; name: string; url: string; logo_url: string | 
 
 function Page() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery(saasListQuery);
+  const { data, isLoading, isError, refetch } = useQuery(saasListQuery);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<EditableSaas | null>(null);
   const [secrets, setSecrets] = useState<Secrets | null>(null);
@@ -89,11 +90,16 @@ function Page() {
       <PageHeader title="SaaS connectés" actions={<Button onClick={() => setOpen(true)}><Plus className="size-4" />Ajouter</Button>} />
 
       {isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
+        <CardGridSkeleton count={3} />
+      ) : isError ? (
+        <ErrorState
+          title="Impossible de charger les SaaS"
+          onRetry={() => refetch()}
+        />
       ) : !data?.length ? (
         <EmptyState icon={Boxes} title="Aucun SaaS" action={<Button variant="outline" onClick={() => setOpen(true)}><Plus className="size-4" />Ajouter un SaaS</Button>} />
       ) : (
-        <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="animate-fade-in grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {data.map((s) => {
             const st = connectionStatus(s.last_event_at);
             return (

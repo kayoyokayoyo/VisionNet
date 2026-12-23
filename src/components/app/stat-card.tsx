@@ -15,7 +15,7 @@ export function StatCard({
       {loading ? (
         <Skeleton className="mt-3 h-8 w-20" />
       ) : (
-        <div className="mt-2 flex items-baseline gap-2">
+        <div className="animate-fade-in mt-2 flex items-baseline gap-2">
           <span className="text-2xl font-semibold tabular-nums tracking-tight">{value}</span>
           {delta !== undefined ? (
             <span className={cn("text-xs font-medium tabular-nums", delta >= 0 ? "text-success" : "text-destructive")}>

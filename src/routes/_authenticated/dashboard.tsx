@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ChartSkeleton } from "@/components/app/loading-skeletons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { LiveIndicator } from "@/components/app/live-indicator";
@@ -154,9 +155,9 @@ function Page() {
           </div>
         </div>
         {loading ? (
-          <Skeleton className="h-64 w-full" />
+          <ChartSkeleton className="h-64" />
         ) : (
-          <ChartContainer config={chartConfig} className="h-64 w-full">
+          <ChartContainer config={chartConfig} className="animate-fade-in h-64 w-full">
             <AreaChart data={series} margin={{ left: -20, right: 8 }}>
               <CartesianGrid vertical={false} />
               <XAxis

@@ -14,7 +14,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-14 text-center">
+    <div className="animate-fade-in flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-14 text-center">
       <div className="mb-3 grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
         <Icon className="size-5" />
       </div>
