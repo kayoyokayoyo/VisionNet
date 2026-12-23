@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Logo } from "@/components/app/logo";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { LogOut, RefreshCw, ShieldOff } from "lucide-react";
@@ -85,8 +85,9 @@ function AppLayout() {
         <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur sm:px-8">
           <SidebarTrigger />
           <Logo className="md:hidden" showMark={false} />
-          <div className="ml-auto flex items-center gap-1">
-            <span className="mr-2 hidden max-w-48 truncate text-sm text-muted-foreground sm:inline">{user.email}</span>
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <HeaderLivePill />
+            <span className="mr-1 hidden max-w-48 truncate text-sm text-muted-foreground sm:inline">{user.email}</span>
             <NotificationCenter
               notifications={notifications}
               unreadCount={unreadCount}
@@ -109,5 +110,38 @@ function AppLayout() {
         </main>
       </SidebarInset>
     </SidebarProvider>
+  );
+}
+
+function HeaderLivePill() {
+  const [connected, setConnected] = useState(false);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("vn-header-live")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events" }, () => {
+        setConnected(true);
+      })
+      .subscribe((status) => {
+        setConnected(status === "SUBSCRIBED");
+      });
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  if (!connected) return null;
+
+  return (
+    <span
+      className="animate-fade-in inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success"
+      aria-label="Connexion temps réel active"
+    >
+      <span className="relative flex size-2">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
+        <span className="relative inline-flex size-2 rounded-full bg-success" />
+      </span>
+      <span className="hidden xs:inline sm:inline">Live</span>
+    </span>
   );
 }

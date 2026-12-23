@@ -20,6 +20,7 @@ import {
 import { PageHeader } from "@/components/app/page-header";
 import { KpiSparkCard } from "@/components/app/kpi-spark-card";
 import { GeoOverviewCard } from "@/components/app/geo-overview-card";
+import { FlowMap } from "@/components/app/flow-map";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { DateRangePicker } from "@/components/app/date-range-picker";
@@ -32,9 +33,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
-import { channelStats, eventUserName, kpis } from "@/lib/analytics";
+import { channelStats, eventUserName, kpis, sankey } from "@/lib/analytics";
 import { computeGeo, computeIntelligence } from "@/lib/analytics-intelligence";
 import { channelLabel } from "@/lib/channels";
+import { extractPath } from "@/lib/user-agent";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -100,6 +102,33 @@ function buildFourSeries(
   clicks: { created_at: string | null }[],
   events: { event_type: string; created_at: string }[],
 ) {
+  const isSingleDay = differenceInCalendarDays(to, from) === 0;
+  if (isSingleDay) {
+    const hours = Array.from({ length: 24 }, (_, h) => ({
+      date: `${String(h).padStart(2, "0")}:00`,
+      visites: 0,
+      inscriptions: 0,
+      activations: 0,
+      abonnements: 0,
+    }));
+    const startDay = dayKey(from);
+    for (const c of clicks) {
+      if (!c.created_at) continue;
+      const dt = new Date(c.created_at);
+      if (dayKey(dt) !== startDay) continue;
+      hours[dt.getHours()]!.visites++;
+    }
+    for (const e of events) {
+      const dt = new Date(e.created_at);
+      if (dayKey(dt) !== startDay) continue;
+      const h = hours[dt.getHours()]!;
+      if (e.event_type === "signup") h.inscriptions++;
+      if (e.event_type === "onboarding_step" || e.event_type === "activation") h.activations++;
+      if (e.event_type === "subscription_activated") h.abonnements++;
+    }
+    return hours;
+  }
+
   const days: {
     date: string;
     visites: number;
@@ -202,6 +231,36 @@ function Page() {
     () => computeGeo(scopedRawClicks, scopedVisitEvents),
     [scopedRawClicks, scopedVisitEvents],
   );
+
+  const flow = useMemo(
+    () =>
+      d
+        ? sankey(
+            scopedLinks,
+            scopedClicks,
+            scopedEvents,
+            channelLabel,
+            saasId === "all" ? undefined : saasId,
+            "channel",
+          )
+        : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 },
+    [d, scopedLinks, scopedClicks, scopedEvents, saasId],
+  );
+
+  const topPages = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const v of scopedVisitEvents) {
+      const m = v.metadata as Record<string, unknown> | null | undefined;
+      const p =
+        (typeof m?.["page_path"] === "string" && m["page_path"].trim()) ||
+        extractPath(typeof m?.["url"] === "string" ? m["url"] : null);
+      if (p) map.set(p, (map.get(p) ?? 0) + 1);
+    }
+    return [...map.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([path, views]) => ({ path, views }));
+  }, [scopedVisitEvents]);
 
   const intelligence = useMemo(
     () =>
@@ -398,7 +457,9 @@ function Page() {
                       tickLine={false}
                       axisLine={false}
                       minTickGap={28}
-                      tickFormatter={(v: string) => format(new Date(v), "d MMM", { locale: fr })}
+                      tickFormatter={(v: string) =>
+                        v.includes(":") ? v : format(new Date(v), "d MMM", { locale: fr })
+                      }
                     />
                     <YAxis tickLine={false} axisLine={false} allowDecimals={false} />
                     <ChartTooltip content={<ChartTooltipContent />} />
@@ -682,6 +743,30 @@ function Page() {
               </Button>
             </Card>
           </div>
+
+          {/* Row 5: Cartographie du parcours (interactive FlowMap card only) */}
+          <Card className="min-w-0 gap-0 p-4 sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+                  <Activity className="size-4" />
+                </div>
+                <h2 className="text-sm font-medium sm:text-base">Cartographie du parcours</h2>
+              </div>
+              <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground">
+                <Link to="/analytique" search={{ tab: "flow" }}>
+                  Voir plus <ArrowRight />
+                </Link>
+              </Button>
+            </div>
+            {loading ? (
+              <ChartSkeleton className="h-64" />
+            ) : (
+              <div className="animate-fade-in">
+                <FlowMap data={flow} topPages={topPages} />
+              </div>
+            )}
+          </Card>
         </>
       )}
     </div>

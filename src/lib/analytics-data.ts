@@ -40,7 +40,7 @@ export async function loadAnalytics(from: Date, to: Date) {
   const t = end.toISOString();
   const [links, saas, clicks, rawEvents, rawClicks, rawVisitEvents] = await Promise.all([
     all<LinkMeta>((a, b) => supabase.from("tracking_links").select("id, saas_id, code, channel, name, system_kind").range(a, b)),
-    all<{ id: string; name: string }>((a, b) => supabase.from("saas").select("id, name").order("name").range(a, b)),
+    all<{ id: string; name: string; logo_url: string | null }>((a, b) => supabase.from("saas").select("id, name, logo_url").order("name").range(a, b)),
     all<ClickRow>((a, b) => supabase.from("visits_unified").select("link_id, saas_id, created_at").gte("created_at", f).lte("created_at", t).range(a, b)),
     all<EventRow>((a, b) => supabase.from("events").select("saas_id, link_id, ref_code, event_type, external_user_id, visitor_id, step, metadata, created_at").neq("event_type", "visit").gte("created_at", f).lte("created_at", t).order("created_at").range(a, b)),
     all<RawClickRow>((a, b) => supabase.from("clicks").select("id, link_id, country, user_agent, referrer, ip_hash, created_at").gte("created_at", f).lte("created_at", t).order("created_at").range(a, b)),

@@ -51,9 +51,9 @@ export function KpiSparkCard({
           <Skeleton className="h-4 w-16" />
         </div>
       ) : (
-        <div className="animate-fade-in mt-1 flex items-end justify-between gap-2">
+        <div className="animate-fade-in mt-1 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <div className="truncate text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
+            <div className="whitespace-nowrap text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
               {value}
             </div>
             {delta !== undefined && delta !== null ? (
@@ -83,7 +83,7 @@ export function KpiSparkCard({
           </div>
 
           {hasSpark ? (
-            <div className="h-11 w-20 shrink-0 sm:h-12 sm:w-24">
+            <div className="h-9 w-full shrink-0 sm:h-12 sm:w-24">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
                   <defs>

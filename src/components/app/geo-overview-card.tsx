@@ -106,7 +106,7 @@ export function GeoOverviewCard({
           size="sm"
           className="h-7 px-2 text-xs text-muted-foreground"
         >
-          <Link to="/analytique">
+          <Link to="/analytique" search={{ tab: "geo" }}>
             Voir plus <ArrowRight />
           </Link>
         </Button>
