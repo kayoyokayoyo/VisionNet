@@ -44,33 +44,24 @@ import { extractPath } from "@/lib/user-agent";
 
 type AnalyticsTab =
   | "overview"
-  | "realtime"
-  | "flow"
   | "funnels"
   | "ai"
   | "retention"
-  | "devices"
   | "geo";
 
 const VALID_TABS: AnalyticsTab[] = [
   "overview",
-  "realtime",
-  "flow",
   "funnels",
   "ai",
   "retention",
-  "devices",
   "geo",
 ];
 
 const TAB_TITLES: Record<AnalyticsTab, string> = {
   overview: "Analytique",
-  realtime: "Temps réel",
-  flow: "Parcours utilisateur",
   funnels: "Tunnels de conversion",
   ai: "IA & Prédictions",
   retention: "Fidélisation",
-  devices: "Appareils",
   geo: "Géolocalisation",
 };
 
@@ -455,35 +446,6 @@ function Page() {
         </div>
       )}
 
-      {tab === "realtime" && <RealtimePanel data={realtime} loading={rtQuery.isLoading} live={q.live} />}
-
-      {tab === "flow" && (
-        <Card className="min-w-0 gap-0 overflow-hidden p-4 sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-medium">Cartographie du parcours</h2>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-muted-foreground">Grouper par</span>
-              <Select value={groupBy} onValueChange={(v) => setGroupBy(v as "channel" | "link")}>
-                <SelectTrigger className="h-7 w-[125px] text-xs" aria-label="Grouper par">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="channel">Canal</SelectItem>
-                  <SelectItem value="link">Lien affilié</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          {loading ? (
-            <Skeleton className="h-72 w-full" />
-          ) : !flow.links.length ? (
-            <EmptyState title="Aucun parcours attribué" />
-          ) : (
-            <FlowMap data={flow} topPages={topPages} />
-          )}
-        </Card>
-      )}
-
       {tab === "funnels" && (
         <FunnelsPanel
           saasId={saasId}
@@ -497,8 +459,6 @@ function Page() {
       {tab === "ai" && <IntelligencePanel data={intelligence} loading={loading} />}
 
       {tab === "retention" && <RetentionPanel data={retention} loading={loading} />}
-
-      {tab === "devices" && <DevicesPanel data={devices} loading={loading} />}
 
       {tab === "geo" && <GeoPanel data={geo} loading={loading} />}
     </div>

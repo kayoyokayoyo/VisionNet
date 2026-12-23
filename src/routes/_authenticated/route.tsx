@@ -8,6 +8,7 @@ import { usePwaNotifications } from "@/hooks/use-pwa-notifications";
 import { NotificationCenter } from "@/components/app/notification-center";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AppShellSkeleton } from "@/components/app/loading-skeletons";
 import { NavigationProgress } from "@/components/app/navigation-progress";
 import { AppSidebar } from "@/components/app/app-sidebar";
@@ -114,34 +115,111 @@ function AppLayout() {
 }
 
 function HeaderLivePill() {
-  const [connected, setConnected] = useState(false);
+  const [visitors, setVisitors] = useState<{ id: string; label: string; time: string }[]>([]);
 
   useEffect(() => {
+    let active = true;
+
+    const load = async () => {
+      const since = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      const { data } = await supabase
+        .from("events")
+        .select("visitor_id, external_user_id, metadata, created_at")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(30);
+
+      if (!active || !data) return;
+      const seen = new Map<string, { id: string; label: string; time: string }>();
+      for (const row of data) {
+        const meta = row.metadata as Record<string, unknown> | null | undefined;
+        const name =
+          (typeof meta?.["name"] === "string" && meta["name"].trim()) ||
+          (typeof meta?.["email"] === "string" && meta["email"].trim()) ||
+          (typeof meta?.["user_name"] === "string" && meta["user_name"].trim()) ||
+          null;
+        const key = row.external_user_id || row.visitor_id || "";
+        if (!key || seen.has(key)) continue;
+        seen.set(key, {
+          id: key,
+          label: name ?? `Visiteur ${key.slice(0, 6)}`,
+          time: new Date(row.created_at).toLocaleTimeString("fr-FR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        });
+      }
+      setVisitors([...seen.values()]);
+    };
+
+    void load();
+    const interval = window.setInterval(() => void load(), 20_000);
     const channel = supabase
-      .channel("vn-header-live")
+      .channel("vn-header-live-visitors")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "events" }, () => {
-        setConnected(true);
+        void load();
       })
-      .subscribe((status) => {
-        setConnected(status === "SUBSCRIBED");
-      });
+      .subscribe();
+
     return () => {
+      active = false;
+      window.clearInterval(interval);
       void supabase.removeChannel(channel);
     };
   }, []);
 
-  if (!connected) return null;
+  const count = visitors.length;
+  const isOnline = count > 0;
 
   return (
-    <span
-      className="animate-fade-in inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success"
-      aria-label="Connexion temps réel active"
-    >
-      <span className="relative flex size-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-        <span className="relative inline-flex size-2 rounded-full bg-success" />
-      </span>
-      <span className="hidden xs:inline sm:inline">Live</span>
-    </span>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={
+            isOnline
+              ? "inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success transition-colors hover:bg-success/15"
+              : "inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted"
+          }
+          aria-label={isOnline ? `${count} visiteur actif` : "Aucun visiteur actif"}
+        >
+          <span className="relative flex size-2">
+            {isOnline ? (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
+            ) : null}
+            <span
+              className={
+                isOnline
+                  ? "relative inline-flex size-2 rounded-full bg-success"
+                  : "relative inline-flex size-2 rounded-full bg-muted-foreground/50"
+              }
+            />
+          </span>
+          <span className="tabular-nums">
+            {isOnline ? `${count} en ligne` : "0 actif"}
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 p-3">
+        <div className="mb-2 flex items-center justify-between text-xs font-medium">
+          <span>Activité (5 min)</span>
+          <span className="tabular-nums text-muted-foreground">{count}</span>
+        </div>
+        {count === 0 ? (
+          <p className="py-2 text-xs text-muted-foreground">
+            Aucun visiteur détecté pour le moment.
+          </p>
+        ) : (
+          <ul className="max-h-56 space-y-1.5 overflow-y-auto text-xs">
+            {visitors.map((v) => (
+              <li key={v.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-2 py-1.5">
+                <span className="truncate font-medium">{v.label}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{v.time}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

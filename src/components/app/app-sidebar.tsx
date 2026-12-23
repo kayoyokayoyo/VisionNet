@@ -42,12 +42,9 @@ import { Logo } from "./logo";
 
 const ANALYTICS_SUBMENU = [
   { tab: "overview", label: "Vue d'ensemble", icon: BarChart3 },
-  { tab: "realtime", label: "Temps réel", icon: Radio },
-  { tab: "flow", label: "Parcours", icon: GitBranch },
   { tab: "funnels", label: "Tunnels", icon: Filter },
   { tab: "ai", label: "IA & Prédictions", icon: Sparkles },
   { tab: "retention", label: "Fidélisation", icon: Repeat },
-  { tab: "devices", label: "Appareils", icon: Laptop },
   { tab: "geo", label: "Géolocalisation", icon: Globe },
 ] as const;
 

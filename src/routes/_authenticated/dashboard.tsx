@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { KpiSparkCard } from "@/components/app/kpi-spark-card";
 import { GeoOverviewCard } from "@/components/app/geo-overview-card";
 import { FlowMap } from "@/components/app/flow-map";
+import { DevicesPanel } from "@/components/app/analytics/devices-panel";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { DateRangePicker } from "@/components/app/date-range-picker";
@@ -34,7 +35,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
 import { channelStats, eventUserName, kpis, sankey } from "@/lib/analytics";
-import { computeGeo, computeIntelligence } from "@/lib/analytics-intelligence";
+import { computeDevices, computeGeo, computeIntelligence } from "@/lib/analytics-intelligence";
 import { channelLabel } from "@/lib/channels";
 import { extractPath } from "@/lib/user-agent";
 import { cn } from "@/lib/utils";
@@ -229,6 +230,11 @@ function Page() {
 
   const geo = useMemo(
     () => computeGeo(scopedRawClicks, scopedVisitEvents),
+    [scopedRawClicks, scopedVisitEvents],
+  );
+
+  const devices = useMemo(
+    () => computeDevices(scopedRawClicks, scopedVisitEvents),
     [scopedRawClicks, scopedVisitEvents],
   );
 
@@ -572,8 +578,8 @@ function Page() {
             </Card>
           </div>
 
-          {/* Row 4: Connected Projects + Recent Activity + AI Insights */}
-          <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {/* Row 4: Connected Projects + Recent Activity */}
+          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             {/* Connected Projects */}
             <Card className="min-w-0 gap-0 p-5 sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-2">
@@ -690,74 +696,18 @@ function Page() {
               )}
             </Card>
 
-            {/* AI Insights (strictly real data from computeIntelligence) */}
-            <Card className="flex min-w-0 flex-col justify-between gap-4 p-5 sm:p-6 md:col-span-2 lg:col-span-1">
-              <div>
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                      <Sparkles className="size-4" />
-                    </div>
-                    <h2 className="text-sm font-medium">Insights IA</h2>
-                  </div>
-                  <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground">
-                    <Link to="/analytique">
-                      Détails <ArrowRight />
-                    </Link>
-                  </Button>
-                </div>
-
-                {loading ? (
-                  <div className="space-y-3">
-                    <Skeleton className="h-16 w-full rounded-lg" />
-                    <Skeleton className="h-12 w-full rounded-lg" />
-                  </div>
-                ) : !intelligence || intelligence.daysWithData === 0 ? (
-                  <EmptyState icon={Lightbulb} title="En attente de données" />
-                ) : (
-                  <div className="animate-fade-in space-y-3">
-                    <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-                      <div className="flex items-start gap-3">
-                        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
-                          <Lightbulb className="size-4" />
-                        </div>
-                        <p className="text-xs leading-relaxed text-foreground sm:text-sm">
-                          {intelligence.summaryText}
-                        </p>
-                      </div>
-                    </div>
-
-                    {intelligence.recommendations.slice(0, 2).map((rec, idx) => (
-                      <div key={idx} className="rounded-lg border bg-muted/30 px-3.5 py-2.5 text-xs">
-                        <div className="font-medium text-foreground">{rec.title}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <Button asChild variant="outline" size="sm" className="w-full">
-                <Link to="/analytique">
-                  Voir les détails <ArrowRight className="ml-1.5 size-3.5" />
-                </Link>
-              </Button>
-            </Card>
           </div>
 
-          {/* Row 5: Cartographie du parcours (interactive FlowMap card only) */}
+          {/* Row 5: Appareils (devices gauge/breakdown moved from removed tab) */}
+          <DevicesPanel data={devices} loading={loading} />
+
+          {/* Row 6: Cartographie du parcours (interactive FlowMap card only) */}
           <Card className="min-w-0 gap-0 p-4 sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                  <Activity className="size-4" />
-                </div>
-                <h2 className="text-sm font-medium sm:text-base">Cartographie du parcours</h2>
+            <div className="mb-4 flex items-center gap-2">
+              <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+                <Activity className="size-4" />
               </div>
-              <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground">
-                <Link to="/analytique" search={{ tab: "flow" }}>
-                  Voir plus <ArrowRight />
-                </Link>
-              </Button>
+              <h2 className="text-sm font-medium sm:text-base">Cartographie du parcours</h2>
             </div>
             {loading ? (
               <ChartSkeleton className="h-64" />
