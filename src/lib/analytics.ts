@@ -3,7 +3,7 @@
 export type ClickRow = { link_id: string | null; saas_id?: string | null; created_at: string | null };
 export type EventRow = {
   saas_id: string; link_id: string | null; ref_code?: string | null; event_type: string;
-  external_user_id: string; step: string; created_at: string;
+  external_user_id: string; visitor_id?: string | null; step: string; created_at: string;
   metadata?: unknown;
 };
 export type LinkMeta = {

@@ -69,12 +69,31 @@ export const Route = createFileRoute("/api/public/collect")({
         const step = check.event === "visit"
           ? `${now.toISOString().slice(0, 13)}:${linkId ?? "sys"}`
           : typeof p.data?.["step"] === "string" ? String(p.data["step"]).slice(0, 100) : "";
+        const { extractGeoHeaders, extractPath, parseUserAgent } = await import("@/lib/user-agent");
+        const ua = parseUserAgent(request.headers.get("user-agent"));
+        const geo = extractGeoHeaders(request.headers);
+        const pagePath = extractPath(p.url);
+        const metadata: Record<string, unknown> = {
+          url: p.url ?? null,
+          page_path: pagePath,
+          referrer: p.referrer ?? null,
+          ...(userName ? { name: userName } : {}),
+          source: "tracker",
+          ...(ua.deviceType !== "unknown" ? { device_type: ua.deviceType } : {}),
+          ...(ua.os !== "Inconnu" ? { os: ua.os } : {}),
+          ...(ua.browser !== "Inconnu" ? { browser: ua.browser } : {}),
+          ...(geo.country ? { country: geo.country } : {}),
+          ...(geo.region ? { region: geo.region } : {}),
+          ...(geo.city ? { city: geo.city } : {}),
+          ...(geo.latitude !== null ? { latitude: geo.latitude } : {}),
+          ...(geo.longitude !== null ? { longitude: geo.longitude } : {}),
+        };
         const { error } = await supabaseAdmin.from("events").upsert(
           {
             saas_id: saas.id, link_id: linkId, ref_code: p.vn_ref || null, event_type: check.event,
             external_user_id: check.event === "visit" ? p.visitor_id : userId ?? p.visitor_id,
             visitor_id: p.visitor_id, step,
-            metadata: { url: p.url ?? null, referrer: p.referrer ?? null, ...(userName ? { name: userName } : {}), source: "tracker" },
+            metadata: metadata as never,
           },
           { onConflict: "saas_id,event_type,external_user_id,step", ignoreDuplicates: true },
         );
