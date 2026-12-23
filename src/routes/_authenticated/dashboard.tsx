@@ -238,19 +238,37 @@ function Page() {
     [scopedRawClicks, scopedVisitEvents],
   );
 
+  const flowSaasId = useMemo(() => {
+    if (saasId !== "all") return saasId;
+    if (!d?.saas.length) return "";
+    // Pick the SaaS with the most activity so the journey map always shows real data
+    let bestId = d.saas[0]!.id;
+    let bestScore = -1;
+    for (const s of d.saas) {
+      const score =
+        d.clicks.filter((c) => c.saas_id === s.id).length +
+        d.events.filter((e) => e.saas_id === s.id).length;
+      if (score > bestScore) {
+        bestScore = score;
+        bestId = s.id;
+      }
+    }
+    return bestId;
+  }, [d, saasId]);
+
   const flow = useMemo(
     () =>
-      d
+      d && flowSaasId
         ? sankey(
-            scopedLinks,
-            scopedClicks,
-            scopedEvents,
+            d.links,
+            d.clicks,
+            d.events,
             channelLabel,
-            saasId === "all" ? undefined : saasId,
+            flowSaasId,
             "channel",
           )
         : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 },
-    [d, scopedLinks, scopedClicks, scopedEvents, saasId],
+    [d, flowSaasId],
   );
 
   const topPages = useMemo(() => {
