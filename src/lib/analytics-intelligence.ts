@@ -803,6 +803,15 @@ export type GeoPlace = {
   share: number;
 };
 
+export type GeoPoint = {
+  city: string;
+  countryCode: string;
+  countryName: string;
+  latitude: number;
+  longitude: number;
+  count: number;
+};
+
 export type GeoSummary = {
   totalRecords: number;
   knownCountriesTotal: number;
@@ -810,6 +819,7 @@ export type GeoSummary = {
   countries: GeoCountry[];
   regions: GeoPlace[];
   cities: GeoPlace[];
+  cityPoints: GeoPoint[];
 };
 
 export function computeGeo(
@@ -819,11 +829,18 @@ export function computeGeo(
   const countryMap = new Map<string, number>();
   const regionMap = new Map<string, { name: string; countryCode: string; count: number }>();
   const cityMap = new Map<string, { name: string; countryCode: string; count: number }>();
+  const pointMap = new Map<string, GeoPoint>();
 
   let knownCountriesTotal = 0;
   let unknownTotal = 0;
 
-  const register = (rawCountry: string | null, region: string | null, city: string | null) => {
+  const register = (
+    rawCountry: string | null,
+    region: string | null,
+    city: string | null,
+    lat: number | null,
+    lon: number | null,
+  ) => {
     const code = rawCountry?.trim().toUpperCase().slice(0, 2);
     if (!code || !/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") {
       unknownTotal++;
@@ -843,14 +860,32 @@ export function computeGeo(
       c.count++;
       cityMap.set(ck, c);
     }
+    if (city && lat !== null && lon !== null && Number.isFinite(lat) && Number.isFinite(lon)) {
+      const pk = `${code}:${city}`;
+      const p = pointMap.get(pk) ?? {
+        city,
+        countryCode: code,
+        countryName: countryNameFr(code),
+        latitude: lat,
+        longitude: lon,
+        count: 0,
+      };
+      p.count++;
+      pointMap.set(pk, p);
+    }
   };
 
-  for (const c of rawClicks) register(c.country, null, null);
+  for (const c of rawClicks) register(c.country, null, null, null, null);
   for (const v of visitEvents) {
+    const meta = metaRecord(v.metadata);
+    const lat = typeof meta["latitude"] === "number" ? meta["latitude"] : null;
+    const lon = typeof meta["longitude"] === "number" ? meta["longitude"] : null;
     register(
       readMetaStr(v.metadata, "country"),
       readMetaStr(v.metadata, "region"),
       readMetaStr(v.metadata, "city"),
+      lat,
+      lon,
     );
   }
 
@@ -872,5 +907,6 @@ export function computeGeo(
       .sort((a, b) => b.count - a.count)
       .slice(0, 20)
       .map((c) => ({ ...c, countryName: countryNameFr(c.countryCode), share: pct(c.count, citiesTotal) })),
+    cityPoints: [...pointMap.values()].sort((a, b) => b.count - a.count).slice(0, 100),
   };
 }

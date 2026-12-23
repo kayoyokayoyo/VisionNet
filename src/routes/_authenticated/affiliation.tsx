@@ -6,9 +6,19 @@ import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { CHANNELS, type Channel, channelLabel, conversionRate, directLinkUrl, generateCode } from "@/lib/channels";
+import {
+  AFFILIATION_SOURCES,
+  type Channel,
+  type SourceSlug,
+  conversionRate,
+  directLinkUrl,
+  formatCampaignForSource,
+  generateCode,
+  resolveSourceSlug,
+} from "@/lib/channels";
 import { TRACKING_ORIGIN } from "@/lib/tracking-config";
 import { saasListQuery } from "./saas";
+import { ChannelBadge, ChannelIcon } from "@/components/app/channel-badge";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/empty-state";
 import { CopyField } from "@/components/app/copy-field";
@@ -264,7 +274,10 @@ function Page() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="break-words font-medium">{r.name}</h2>
-                      {r.campaign ? <p className="break-words text-xs text-muted-foreground">{r.campaign}</p> : null}
+                      {(() => {
+                        const cleanCamp = (r.campaign ?? "").replace(/^\[[^\]]+\]\s*/, "").trim();
+                        return cleanCamp ? <p className="break-words text-xs text-muted-foreground">{cleanCamp}</p> : null;
+                      })()}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button
@@ -288,10 +301,8 @@ function Page() {
                       />
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <StatusBadge tone="primary" dot={false}>
-                      {channelLabel(r.channel)}
-                    </StatusBadge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ChannelBadge source={resolveSourceSlug(r.channel, r.campaign)} />
                     <StatusBadge tone={r.link_mode === "redirect" ? "warning" : "success"} dot={false}>
                       {r.link_mode === "redirect" ? "Ancien (redirection)" : "Direct"}
                     </StatusBadge>
@@ -444,9 +455,9 @@ function LinkFormDialog({
   editing: LinkRow | null;
   onSaved: () => void;
 }) {
-  const [form, setForm] = useState<{ name: string; channel: Channel; campaign: string }>({
+  const [form, setForm] = useState<{ name: string; source: SourceSlug; campaign: string }>({
     name: "",
-    channel: "facebook",
+    source: "facebook",
     campaign: "",
   });
   const [created, setCreated] = useState<string | null>(null);
@@ -455,19 +466,24 @@ function LinkFormDialog({
     if (editing) {
       setForm({
         name: editing.name,
-        channel: (CHANNELS.some((c) => c.value === editing.channel) ? editing.channel : "other") as Channel,
-        campaign: editing.campaign ?? "",
+        source: resolveSourceSlug(editing.channel, editing.campaign),
+        campaign: (editing.campaign ?? "").replace(/^\[[^\]]+\]\s*/, "").trim(),
       });
       setCreated(null);
     } else if (open) {
-      setForm({ name: "", channel: "facebook", campaign: "" });
+      setForm({ name: "", source: "facebook", campaign: "" });
       setCreated(null);
     }
   }, [editing, open]);
 
   const m = useMutation({
     mutationFn: async () => {
-      const p = linkInput.parse(form);
+      const src = AFFILIATION_SOURCES.find((s) => s.slug === form.source) ?? AFFILIATION_SOURCES[0];
+      const p = linkInput.parse({
+        name: form.name,
+        channel: src.dbChannel,
+        campaign: formatCampaignForSource(form.source, form.campaign) ?? "",
+      });
       if (editing) {
         const { error } = await supabase
           .from("tracking_links")
@@ -543,15 +559,18 @@ function LinkFormDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Canal</Label>
-              <Select value={form.channel} onValueChange={(v) => setForm({ ...form, channel: v as Channel })}>
+              <Label>Réseau / Source</Label>
+              <Select value={form.source} onValueChange={(v) => setForm({ ...form, source: v as SourceSlug })}>
                 <SelectTrigger aria-label="Canal">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
-                  {CHANNELS.map((c) => (
-                    <SelectItem key={c.value} value={c.value}>
-                      {c.label}
+                <SelectContent className="max-h-72">
+                  {AFFILIATION_SOURCES.map((c) => (
+                    <SelectItem key={c.slug} value={c.slug}>
+                      <span className="inline-flex items-center gap-2">
+                        <ChannelIcon source={c.slug} />
+                        <span>{c.label}</span>
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
