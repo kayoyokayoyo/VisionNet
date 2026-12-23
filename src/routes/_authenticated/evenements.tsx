@@ -133,9 +133,6 @@ function Page() {
           </div>
         }
       />
-      <p className="-mt-2 mb-5 max-w-2xl text-sm text-muted-foreground sm:-mt-3 sm:mb-6">
-        Journal complet des événements reçus sur la période sélectionnée.
-      </p>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[

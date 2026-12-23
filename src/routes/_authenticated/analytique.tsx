@@ -7,9 +7,11 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "rec
 import {
   ArrowRight,
   BarChart3,
+  Filter,
   Globe,
   Laptop,
   OctagonAlert,
+  PlayCircle,
   Radio,
   Repeat,
   Sparkles,
@@ -21,17 +23,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DevicesPanel } from "@/components/app/analytics/devices-panel";
+import { FunnelsPanel } from "@/components/app/analytics/funnels-panel";
 import { GeoPanel } from "@/components/app/analytics/geo-panel";
 import { IntelligencePanel } from "@/components/app/analytics/intelligence-panel";
 import { RealtimePanel } from "@/components/app/analytics/realtime-panel";
 import { RetentionPanel } from "@/components/app/analytics/retention-panel";
+import { SessionsPanel } from "@/components/app/analytics/sessions-panel";
 import { DateRangePicker } from "@/components/app/date-range-picker";
 import { EmptyState } from "@/components/app/empty-state";
 import { FlowMap } from "@/components/app/flow-map";
 import { FunnelChart } from "@/components/app/funnel-chart";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { PageHeader } from "@/components/app/page-header";
-import { useLiveAnalytics } from "@/hooks/use-live-analytics";
+import { useLiveAnalytics, useRealtimeWindow } from "@/hooks/use-live-analytics";
 import { blockingBreakdown, channelStats, dailySeries, funnel, sankey } from "@/lib/analytics";
 import {
   computeDevices,
@@ -41,9 +45,10 @@ import {
   computeRetention,
 } from "@/lib/analytics-intelligence";
 import { channelLabel, conversionRate } from "@/lib/channels";
+import { extractPath } from "@/lib/user-agent";
 
-type AnalyticsTab = "overview" | "realtime" | "ai" | "retention" | "devices" | "geo";
-const VALID_TABS: AnalyticsTab[] = ["overview", "realtime", "ai", "retention", "devices", "geo"];
+type AnalyticsTab = "overview" | "realtime" | "funnels" | "sessions" | "ai" | "retention" | "devices" | "geo";
+const VALID_TABS: AnalyticsTab[] = ["overview", "realtime", "funnels", "sessions", "ai", "retention", "devices", "geo"];
 
 export const Route = createFileRoute("/_authenticated/analytique")({
   validateSearch: (search: Record<string, unknown>): { tab?: AnalyticsTab } => {
@@ -84,6 +89,7 @@ function Page() {
   const from = range.from ?? subDays(new Date(), 29);
   const to = range.to ?? from;
   const q = useLiveAnalytics(from, to);
+  const rtQuery = useRealtimeWindow(q.live, 30);
   const d = q.data;
 
   useEffect(() => {
@@ -116,6 +122,21 @@ function Page() {
     [d?.visitEvents, saasId],
   );
 
+  // Real-time data scoped to this SaaS, always from the trailing 30 minutes
+  const rtData = rtQuery.data;
+  const rtRawClicks = useMemo(
+    () => (rtData ? rtData.rawClicks.filter((c) => saasLinkIds.has(c.link_id)) : []),
+    [rtData, saasLinkIds],
+  );
+  const rtVisitEvents = useMemo(
+    () => (rtData ? rtData.visitEvents.filter((v) => v.saas_id === saasId) : []),
+    [rtData, saasId],
+  );
+  const rtEvents = useMemo(
+    () => (rtData ? rtData.events.filter((e) => e.saas_id === saasId) : []),
+    [rtData, saasId],
+  );
+
   const steps = useMemo(
     () => (d && saasId ? funnel(saasId, links, Array.isArray(d.clicks) ? d.clicks : [], Array.isArray(d.events) ? d.events : []) : []),
     [d, saasId, links],
@@ -136,14 +157,29 @@ function Page() {
         : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 },
     [d, saasId, links, groupBy],
   );
+  const topPages = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const v of filteredVisitEvents) {
+      const m = v.metadata as Record<string, unknown> | null | undefined;
+      const p =
+        (typeof m?.["page_path"] === "string" && m["page_path"].trim()) ||
+        extractPath(typeof m?.["url"] === "string" ? m["url"] : null);
+      if (p) map.set(p, (map.get(p) ?? 0) + 1);
+    }
+    return [...map.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([path, views]) => ({ path, views }));
+  }, [filteredVisitEvents]);
+
   const trend = useMemo(
     () => (d ? dailySeries(from, to, filteredClicks, filteredEvents) : []),
     [d, from, to, filteredClicks, filteredEvents],
   );
 
   const realtime = useMemo(
-    () => computeRealtime(saasLinks, filteredRawClicks, filteredVisitEvents, filteredEvents, q.dataUpdatedAt || Date.now()),
-    [saasLinks, filteredRawClicks, filteredVisitEvents, filteredEvents, q.dataUpdatedAt],
+    () => computeRealtime(saasLinks, rtRawClicks, rtVisitEvents, rtEvents, rtQuery.dataUpdatedAt || Date.now()),
+    [saasLinks, rtRawClicks, rtVisitEvents, rtEvents, rtQuery.dataUpdatedAt],
   );
   const intelligence = useMemo(
     () => computeIntelligence(from, to, saasLinks, filteredClicks, filteredEvents, filteredRawClicks, filteredVisitEvents, saasId),
@@ -182,10 +218,13 @@ function Page() {
             <LiveIndicator
               live={q.live}
               onToggle={q.toggleLive}
-              isFetching={q.isFetching}
+              isFetching={q.isFetching || rtQuery.isFetching}
               dataUpdatedAt={q.dataUpdatedAt}
               realtimeConnected={q.realtimeConnected}
-              onRefresh={() => q.refetch()}
+              onRefresh={() => {
+                q.refetch();
+                rtQuery.refetch();
+              }}
             />
             <DateRangePicker value={range} onChange={setRange} />
           </div>
@@ -224,11 +263,19 @@ function Page() {
             <TabsTrigger value="realtime" className="gap-1.5 text-xs sm:text-sm">
               <Radio className="size-3.5" />
               Temps réel
-              {!loading && realtime.active5m > 0 && (
+              {!rtQuery.isLoading && realtime.active5m > 0 && (
                 <span className="ml-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
                   {realtime.active5m}
                 </span>
               )}
+            </TabsTrigger>
+            <TabsTrigger value="funnels" className="gap-1.5 text-xs sm:text-sm">
+              <Filter className="size-3.5" />
+              Tunnels
+            </TabsTrigger>
+            <TabsTrigger value="sessions" className="gap-1.5 text-xs sm:text-sm">
+              <PlayCircle className="size-3.5" />
+              Sessions
             </TabsTrigger>
             <TabsTrigger value="ai" className="gap-1.5 text-xs sm:text-sm">
               <Sparkles className="size-3.5" />
@@ -285,7 +332,12 @@ function Page() {
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Card className="gap-0 p-5 sm:p-6">
-              <h2 className="mb-4 text-sm font-medium">Entonnoir</h2>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium">Entonnoir</h2>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setTab("funnels")}>
+                  Tunnels personnalisés <ArrowRight className="ml-1 size-3" />
+                </Button>
+              </div>
               {loading ? <Skeleton className="h-48 w-full" /> : <FunnelChart steps={steps} />}
             </Card>
             <Card className="flex flex-col gap-0 p-5 sm:p-6">
@@ -310,13 +362,12 @@ function Page() {
                         <div className="text-xs text-muted-foreground">Principal point d'arrêt</div>
                         <div className="truncate text-base font-semibold">{block.step}</div>
                         <div className="text-xs text-muted-foreground tabular-nums">
-                          {block.users} utilisateur{block.users > 1 ? "s" : ""} bloqué{block.users > 1 ? "s" : ""} · {block.pct}% des bloqués
+                          {block.users} bloqué{block.users > 1 ? "s" : ""} · {block.pct}%
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-2.5">
-                      <div className="text-xs font-medium text-muted-foreground">Répartition des arrêts</div>
                       {blocking.steps.slice(0, 5).map((item) => (
                         <div key={item.step} className="space-y-1">
                           <div className="flex items-center justify-between gap-2 text-xs">
@@ -340,7 +391,7 @@ function Page() {
                   </Button>
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">Aucun blocage détecté sur cette période.</p>
+                <p className="text-sm text-muted-foreground">Aucun blocage détecté.</p>
               )}
             </Card>
           </div>
@@ -415,13 +466,33 @@ function Page() {
             ) : !flow.links.length ? (
               <EmptyState title="Aucun parcours attribué" />
             ) : (
-              <FlowMap data={flow} />
+              <FlowMap data={flow} topPages={topPages} />
             )}
           </Card>
         </TabsContent>
 
         <TabsContent value="realtime">
-          <RealtimePanel data={realtime} loading={loading} live={q.live} />
+          <RealtimePanel data={realtime} loading={rtQuery.isLoading} live={q.live} />
+        </TabsContent>
+
+        <TabsContent value="funnels">
+          <FunnelsPanel
+            saasId={saasId}
+            links={saasLinks}
+            clicks={filteredClicks}
+            events={filteredEvents}
+            loading={loading}
+          />
+        </TabsContent>
+
+        <TabsContent value="sessions">
+          <SessionsPanel
+            links={saasLinks}
+            rawClicks={filteredRawClicks}
+            visitEvents={filteredVisitEvents}
+            events={filteredEvents}
+            loading={loading}
+          />
         </TabsContent>
 
         <TabsContent value="ai">

@@ -61,7 +61,13 @@ type HoverTarget =
   | { type: "link"; link: LinkLayout }
   | null;
 
-export function FlowMap({ data }: { data: FlowData }) {
+export function FlowMap({
+  data,
+  topPages,
+}: {
+  data: FlowData;
+  topPages?: { path: string; views: number }[];
+}) {
   const { nodes, links, totalVisits, totalUsers, sources } = data;
   const [hovered, setHovered] = useState<HoverTarget>(null);
   const [selectedNode, setSelectedNode] = useState<number | null>(null);

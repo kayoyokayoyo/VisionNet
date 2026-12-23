@@ -26,8 +26,18 @@ export type VisitEventRow = EventRow & {
   visitor_id: string | null;
 };
 
+const isRealEvent = (e: EventRow) => {
+  const m = e.metadata as Record<string, unknown> | null | undefined;
+  return !m?.["vn_test"] && !m?.["sandbox_test"];
+};
+
 export async function loadAnalytics(from: Date, to: Date) {
-  const f = from.toISOString(); const end = new Date(to); end.setHours(23, 59, 59, 999); const t = end.toISOString();
+  const start = new Date(from);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(to);
+  end.setHours(23, 59, 59, 999);
+  const f = start.toISOString();
+  const t = end.toISOString();
   const [links, saas, clicks, rawEvents, rawClicks, rawVisitEvents] = await Promise.all([
     all<LinkMeta>((a, b) => supabase.from("tracking_links").select("id, saas_id, code, channel, name, system_kind").range(a, b)),
     all<{ id: string; name: string }>((a, b) => supabase.from("saas").select("id, name").order("name").range(a, b)),
@@ -36,11 +46,22 @@ export async function loadAnalytics(from: Date, to: Date) {
     all<RawClickRow>((a, b) => supabase.from("clicks").select("id, link_id, country, user_agent, referrer, ip_hash, created_at").gte("created_at", f).lte("created_at", t).order("created_at").range(a, b)),
     all<VisitEventRow>((a, b) => supabase.from("events").select("saas_id, link_id, ref_code, event_type, external_user_id, visitor_id, step, metadata, created_at").eq("event_type", "visit").gte("created_at", f).lte("created_at", t).order("created_at").range(a, b)),
   ]);
-  const isReal = (e: EventRow) => {
-    const m = e.metadata as Record<string, unknown> | null | undefined;
-    return !m?.["vn_test"] && !m?.["sandbox_test"];
-  };
-  const events = rawEvents.filter(isReal);
-  const visitEvents = rawVisitEvents.filter(isReal);
+  const events = rawEvents.filter(isRealEvent);
+  const visitEvents = rawVisitEvents.filter(isRealEvent);
   return { links, saas, clicks, events, rawClicks, visitEvents };
+}
+
+/** Loads real collected activity for the trailing N minutes (independent of date range picker). */
+export async function loadRealtimeWindow(minutes = 30) {
+  const since = new Date(Date.now() - minutes * 60_000).toISOString();
+  const [rawEvents, rawClicks, rawVisitEvents] = await Promise.all([
+    all<EventRow>((a, b) => supabase.from("events").select("saas_id, link_id, ref_code, event_type, external_user_id, visitor_id, step, metadata, created_at").neq("event_type", "visit").gte("created_at", since).order("created_at").range(a, b)),
+    all<RawClickRow>((a, b) => supabase.from("clicks").select("id, link_id, country, user_agent, referrer, ip_hash, created_at").gte("created_at", since).order("created_at").range(a, b)),
+    all<VisitEventRow>((a, b) => supabase.from("events").select("saas_id, link_id, ref_code, event_type, external_user_id, visitor_id, step, metadata, created_at").eq("event_type", "visit").gte("created_at", since).order("created_at").range(a, b)),
+  ]);
+  return {
+    events: rawEvents.filter(isRealEvent),
+    rawClicks,
+    visitEvents: rawVisitEvents.filter(isRealEvent),
+  };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { loadAnalytics } from "@/lib/analytics-data";
+import { loadAnalytics, loadRealtimeWindow } from "@/lib/analytics-data";
 
 const POLL_INTERVAL_MS = 5000;
 const REALTIME_DEBOUNCE_MS = 400;
@@ -34,6 +34,7 @@ export function useLiveAnalytics(from: Date, to: Date) {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ["analytics"] });
+        queryClient.invalidateQueries({ queryKey: ["analytics-realtime-window"] });
       }, REALTIME_DEBOUNCE_MS);
     };
 
@@ -70,4 +71,14 @@ export function useLiveAnalytics(from: Date, to: Date) {
     toggleLive: () => setLive((v) => !v),
     realtimeConnected,
   };
+}
+
+/** Always fetches the real trailing 30 minutes of activity regardless of the date range filter. */
+export function useRealtimeWindow(live: boolean, minutes = 30) {
+  return useQuery({
+    queryKey: ["analytics-realtime-window", minutes],
+    queryFn: () => loadRealtimeWindow(minutes),
+    refetchInterval: live ? POLL_INTERVAL_MS : false,
+    refetchIntervalInBackground: false,
+  });
 }

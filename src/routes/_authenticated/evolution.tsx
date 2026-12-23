@@ -215,9 +215,6 @@ function Page() {
           </div>
         }
       />
-      <p className="-mt-2 mb-5 max-w-2xl text-sm text-muted-foreground sm:-mt-3 sm:mb-6">
-        Suivez le parcours individuel de chaque utilisateur, de l'inscription jusqu'à l'abonnement.
-      </p>
 
       {activeBlockingFilter && (
         <div className="mb-5 flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/8 px-4 py-3 text-sm">

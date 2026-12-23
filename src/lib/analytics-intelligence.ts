@@ -70,6 +70,8 @@ export type RealtimeSummary = {
   visits30m: number;
   pages: { path: string; views: number; visitors: number }[];
   sources: { source: string; count: number; share: number }[];
+  locations: { label: string; countryCode: string | null; count: number; share: number }[];
+  devices: { key: string; label: string; count: number; share: number }[];
   minuteSeries: { minute: string; visits: number; events: number }[];
   feed: LiveInteraction[];
 };
@@ -99,6 +101,8 @@ export function computeRealtime(
   const active30Set = new Set<string>();
   const pageMap = new Map<string, { views: number; visitors: Set<string> }>();
   const sourceMap = new Map<string, number>();
+  const locationMap = new Map<string, { label: string; countryCode: string | null; count: number }>();
+  const deviceMap = new Map<string, number>();
   const feed: LiveInteraction[] = [];
 
   // 30-minute bucketed timeline (real counts per minute)
@@ -118,6 +122,19 @@ export function computeRealtime(
   let interactions30m = 0;
 
   const registerSource = (src: string) => sourceMap.set(src, (sourceMap.get(src) ?? 0) + 1);
+  const registerLocation = (rawCountry: string | null, city: string | null) => {
+    const code = rawCountry?.trim().toUpperCase().slice(0, 2) ?? null;
+    if (!code || !/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return;
+    const label = city ? `${city}, ${countryNameFr(code)}` : countryNameFr(code);
+    const key = `${code}:${city ?? ""}`;
+    const cur = locationMap.get(key) ?? { label, countryCode: code, count: 0 };
+    cur.count++;
+    locationMap.set(key, cur);
+  };
+  const registerDevice = (dt: DeviceType | null | undefined) => {
+    if (!dt || dt === "unknown" || dt === "bot") return;
+    deviceMap.set(dt, (deviceMap.get(dt) ?? 0) + 1);
+  };
   const registerPage = (path: string | null, vid: string) => {
     if (!path) return;
     let row = pageMap.get(path);
@@ -140,6 +157,8 @@ export function computeRealtime(
     if (b) b.visits++;
     const path = readMetaStr(v.metadata, "page_path") ?? extractPath(readMetaStr(v.metadata, "url"));
     registerPage(path, vid);
+    registerLocation(readMetaStr(v.metadata, "country"), readMetaStr(v.metadata, "city"));
+    registerDevice(readMetaStr(v.metadata, "device_type") as DeviceType | null);
     const link = lookup.resolveEvent(v);
     const source =
       link && link.channel !== "unknown" && link.channel !== "invalid"
@@ -166,6 +185,8 @@ export function computeRealtime(
     visits30m++;
     const b = minuteBuckets.get(minuteKey(ts));
     if (b) b.visits++;
+    registerLocation(c.country, null);
+    registerDevice(parseUserAgent(c.user_agent).deviceType);
     const link = lookup.byId.get(c.link_id);
     const source =
       link && link.channel !== "unknown" && link.channel !== "invalid"
@@ -193,6 +214,8 @@ export function computeRealtime(
     const b = minuteBuckets.get(minuteKey(ts));
     if (b) b.events++;
     const path = readMetaStr(e.metadata, "page_path") ?? extractPath(readMetaStr(e.metadata, "url"));
+    registerLocation(readMetaStr(e.metadata, "country"), readMetaStr(e.metadata, "city"));
+    registerDevice(readMetaStr(e.metadata, "device_type") as DeviceType | null);
     const link = lookup.resolveEvent(e);
     const source =
       link && link.channel !== "unknown" && link.channel !== "invalid"
@@ -215,6 +238,17 @@ export function computeRealtime(
     .slice(0, 8)
     .map(([source, count]) => ({ source, count, share: pct(count, totalSources) }));
 
+  const totalLoc = [...locationMap.values()].reduce((a, b) => a + b.count, 0);
+  const locations = [...locationMap.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6)
+    .map((l) => ({ ...l, share: pct(l.count, totalLoc) }));
+
+  const totalDev = [...deviceMap.values()].reduce((a, b) => a + b, 0);
+  const devices = [...deviceMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, count]) => ({ key, label: deviceTypeLabel(key), count, share: pct(count, totalDev) }));
+
   const pages = [...pageMap.entries()]
     .sort((a, b) => b[1].views - a[1].views)
     .slice(0, 8)
@@ -229,8 +263,10 @@ export function computeRealtime(
     visits30m,
     pages,
     sources,
+    locations,
+    devices,
     minuteSeries: [...minuteBuckets.values()],
-    feed: feed.slice(0, 25),
+    feed: feed.slice(0, 40),
   };
 }
 
@@ -558,10 +594,13 @@ export type RetentionSummary = {
   medianHoursToSubscribe: number | null;
   daily: { date: string; nouveaux: number; recurrents: number }[];
   engagementBuckets: { label: string; users: number; share: number }[];
+  frequencyBuckets: { label: string; users: number; share: number }[];
+  cohortCurve: { horizon: string; rate: number }[];
   cohorts: CohortRow[];
 };
 
 const COHORT_OFFSETS = [0, 1, 3, 7, 14, 30];
+const COHORT_LABELS = ["J0", "J1", "J3", "J7", "J14", "J30"];
 
 export function computeRetention(
   from: Date,
@@ -613,9 +652,16 @@ export function computeRetention(
   let returningVisitors = 0;
   let totalInteractions = 0;
   let b1 = 0, b2 = 0, b3 = 0, b4 = 0;
+  let f1 = 0, f2 = 0, f3 = 0, f4 = 0;
 
   for (const [id, days] of actorDays) {
-    if (days.size >= 2) returningVisitors++;
+    const dCount = days.size;
+    if (dCount >= 2) returningVisitors++;
+    if (dCount === 1) f1++;
+    else if (dCount === 2) f2++;
+    else if (dCount <= 5) f3++;
+    else f4++;
+
     const cnt = actorEventsCount.get(id) ?? 0;
     totalInteractions += cnt;
     if (cnt === 1) b1++;
@@ -696,6 +742,29 @@ export function computeRetention(
       return { cohort, size: actors.length, rates };
     });
 
+  // Average retention curve across eligible cohorts only
+  const cohortCurve: { horizon: string; rate: number }[] = [];
+  if (uniqueVisitors > 0) {
+    COHORT_OFFSETS.forEach((offset, idx) => {
+      if (offset === 0) {
+        cohortCurve.push({ horizon: COHORT_LABELS[idx]!, rate: 100 });
+        return;
+      }
+      let eligible = 0;
+      let retained = 0;
+      for (const [id, first] of actorFirstDay) {
+        const firstMs = new Date(`${first}T00:00:00`).getTime();
+        if (firstMs + offset * 86_400_000 > endMs) continue;
+        eligible++;
+        const targetDay = dayKey(new Date(firstMs + offset * 86_400_000));
+        if (actorDays.get(id)?.has(targetDay)) retained++;
+      }
+      if (eligible > 0) {
+        cohortCurve.push({ horizon: COHORT_LABELS[idx]!, rate: pct(retained, eligible) });
+      }
+    });
+  }
+
   return {
     uniqueVisitors,
     newVisitors,
@@ -710,6 +779,13 @@ export function computeRetention(
       { label: "4–9 actions", users: b3, share: pct(b3, uniqueVisitors) },
       { label: "10+ actions", users: b4, share: pct(b4, uniqueVisitors) },
     ],
+    frequencyBuckets: [
+      { label: "1 jour actif", users: f1, share: pct(f1, uniqueVisitors) },
+      { label: "2 jours actifs", users: f2, share: pct(f2, uniqueVisitors) },
+      { label: "3–5 jours actifs", users: f3, share: pct(f3, uniqueVisitors) },
+      { label: "6+ jours actifs", users: f4, share: pct(f4, uniqueVisitors) },
+    ],
+    cohortCurve,
     cohorts,
   };
 }
