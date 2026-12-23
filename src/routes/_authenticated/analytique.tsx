@@ -24,7 +24,6 @@ import { GeoPanel } from "@/components/app/analytics/geo-panel";
 import { IntelligencePanel } from "@/components/app/analytics/intelligence-panel";
 import { RealtimePanel } from "@/components/app/analytics/realtime-panel";
 import { RetentionPanel } from "@/components/app/analytics/retention-panel";
-import { SessionsPanel } from "@/components/app/analytics/sessions-panel";
 import { DateRangePicker } from "@/components/app/date-range-picker";
 import { EmptyState } from "@/components/app/empty-state";
 import { FlowMap } from "@/components/app/flow-map";
@@ -48,7 +47,6 @@ type AnalyticsTab =
   | "realtime"
   | "flow"
   | "funnels"
-  | "sessions"
   | "ai"
   | "retention"
   | "devices"
@@ -59,7 +57,6 @@ const VALID_TABS: AnalyticsTab[] = [
   "realtime",
   "flow",
   "funnels",
-  "sessions",
   "ai",
   "retention",
   "devices",
@@ -71,7 +68,6 @@ const TAB_TITLES: Record<AnalyticsTab, string> = {
   realtime: "Temps réel",
   flow: "Parcours utilisateur",
   funnels: "Tunnels de conversion",
-  sessions: "Session Replay",
   ai: "IA & Prédictions",
   retention: "Fidélisation",
   devices: "Appareils",
@@ -493,16 +489,6 @@ function Page() {
           saasId={saasId}
           links={saasLinks}
           clicks={filteredClicks}
-          events={filteredEvents}
-          loading={loading}
-        />
-      )}
-
-      {tab === "sessions" && (
-        <SessionsPanel
-          links={saasLinks}
-          rawClicks={filteredRawClicks}
-          visitEvents={filteredVisitEvents}
           events={filteredEvents}
           loading={loading}
         />
