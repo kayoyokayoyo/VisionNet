@@ -21,7 +21,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { KpiSparkCard } from "@/components/app/kpi-spark-card";
 import { GeoOverviewCard } from "@/components/app/geo-overview-card";
 import { FlowMap } from "@/components/app/flow-map";
-import { DevicesPanel } from "@/components/app/analytics/devices-panel";
+import { DevicesChartCard } from "@/components/app/analytics/devices-panel";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
 import { DateRangePicker } from "@/components/app/date-range-picker";
@@ -698,25 +698,25 @@ function Page() {
 
           </div>
 
-          {/* Row 5: Appareils (devices gauge/breakdown moved from removed tab) */}
-          <DevicesPanel data={devices} loading={loading} />
-
-          {/* Row 6: Cartographie du parcours (interactive FlowMap card only) */}
-          <Card className="min-w-0 gap-0 p-4 sm:p-6">
-            <div className="mb-4 flex items-center gap-2">
-              <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                <Activity className="size-4" />
-              </div>
-              <h2 className="text-sm font-medium sm:text-base">Cartographie du parcours</h2>
+          {/* Row 5: Appareils (clean donut chart only — no OS/browser/stat cards) */}
+          <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-5">
+              <DevicesChartCard data={devices} loading={loading} />
             </div>
-            {loading ? (
-              <ChartSkeleton className="h-64" />
-            ) : (
-              <div className="animate-fade-in">
-                <FlowMap data={flow} topPages={topPages} />
-              </div>
-            )}
-          </Card>
+            {!loading && flow.links.length > 0 ? (
+              <Card className="min-w-0 gap-0 p-4 sm:p-6 lg:col-span-7">
+                <div className="mb-4 flex items-center gap-2">
+                  <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+                    <Activity className="size-4" />
+                  </div>
+                  <h2 className="text-sm font-medium sm:text-base">Cartographie du parcours</h2>
+                </div>
+                <div className="animate-fade-in">
+                  <FlowMap data={flow} topPages={topPages} />
+                </div>
+              </Card>
+            ) : null}
+          </div>
         </>
       )}
     </div>

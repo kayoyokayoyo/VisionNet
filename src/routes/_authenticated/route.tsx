@@ -178,12 +178,12 @@ function HeaderLivePill() {
           type="button"
           className={
             isOnline
-              ? "inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success transition-colors hover:bg-success/15"
-              : "inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted"
+              ? "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success transition-colors hover:bg-success/15"
+              : "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted"
           }
           aria-label={isOnline ? `${count} visiteur actif` : "Aucun visiteur actif"}
         >
-          <span className="relative flex size-2">
+          <span className="relative flex size-2 shrink-0">
             {isOnline ? (
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
             ) : null}
@@ -195,7 +195,8 @@ function HeaderLivePill() {
               }
             />
           </span>
-          <span className="tabular-nums">
+          <span className="tabular-nums sm:hidden">{count}</span>
+          <span className="hidden tabular-nums sm:inline">
             {isOnline ? `${count} en ligne` : "0 actif"}
           </span>
         </button>
