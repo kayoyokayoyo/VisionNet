@@ -238,29 +238,30 @@ export function buildReportPdfBuffer(input: PdfReportInput): Buffer {
   const doc = new PdfDoc();
   const contentW = 595.28 - 84; // 511.28
 
-  // Top Header Banner
-  doc.rect(42, doc.y, contentW, 64, "#1e293b");
-  doc.rect(42, doc.y - 61, contentW, 3, "#4f46e5");
-  doc.text("VISIONNET ANALYTICS - RAPPORT EXECUTIF", 56, doc.y - 20, { size: 8.5, bold: true, color: "#cbd5e1" });
-  doc.text(input.saasName, 56, doc.y - 38, { size: 17, bold: true, color: "#ffffff" });
-  doc.text(`Periode : ${input.periodDays} derniers jours | Edite le ${input.dateStr}`, 56, doc.y - 53, {
-    size: 9,
-    color: "#cbd5e1",
+  // Top Header Banner (Executive Slate + Indigo accent)
+  doc.rect(42, doc.y, contentW, 68, "#0f172a");
+  doc.rect(42, doc.y - 65, contentW, 3, "#4f46e5");
+  doc.text("VISIONNET · RAPPORT EXÉCUTIF", 56, doc.y - 20, { size: 8, bold: true, color: "#818cf8" });
+  doc.text(input.saasName, 56, doc.y - 39, { size: 17.5, bold: true, color: "#ffffff" });
+  doc.text(`Période analysée : ${input.periodDays} derniers jours  |  Édité le ${input.dateStr}`, 56, doc.y - 55, {
+    size: 8.5,
+    color: "#94a3b8",
   });
-  doc.y -= 80;
+  doc.y -= 84;
 
-  // 4 KPI Cards
+  // 4 KPI Cards with top accent bar
   const cardGap = 8;
   const cardW = (contentW - cardGap * 3) / 4;
   for (let i = 0; i < input.kpis.length; i++) {
     const k = input.kpis[i]!;
     const cx = 42 + i * (cardW + cardGap);
-    doc.rect(cx, doc.y, cardW, 54, "#f8fafc", "#e2e8f0");
-    doc.text(k.label.toUpperCase(), cx + 10, doc.y - 15, { size: 7.5, bold: true, color: "#64748b" });
-    doc.text(k.value, cx + 10, doc.y - 33, { size: 15, bold: true, color: "#0f172a" });
-    doc.text(k.sub, cx + 10, doc.y - 46, { size: 7.5, bold: true, color: "#4f46e5" });
+    doc.rect(cx, doc.y, cardW, 56, "#f8fafc", "#e2e8f0");
+    doc.rect(cx, doc.y, cardW, 2.5, "#4f46e5");
+    doc.text(k.label.toUpperCase(), cx + 10, doc.y - 16, { size: 7.2, bold: true, color: "#64748b" });
+    doc.text(k.value, cx + 10, doc.y - 34, { size: 15.5, bold: true, color: "#0f172a" });
+    doc.text(k.sub, cx + 10, doc.y - 47, { size: 7.5, bold: true, color: "#4f46e5" });
   }
-  doc.y -= 68;
+  doc.y -= 72;
 
   // Narrative Analysis Section
   doc.sectionTitle(input.analysisHeading);
@@ -271,27 +272,27 @@ export function buildReportPdfBuffer(input: PdfReportInput): Buffer {
 
   if (input.highlights.length) {
     doc.ensureSpace(24);
-    doc.text("Constats cles", 42, doc.y, { size: 10, bold: true, color: "#0f172a" });
+    doc.text("Constats clés", 42, doc.y, { size: 10, bold: true, color: "#0f172a" });
     doc.y -= 13;
     for (const h of input.highlights) {
-      doc.paragraph(`- ${h}`, 48, contentW - 10, 9.5, "#334155");
+      doc.paragraph(`•  ${h}`, 48, contentW - 10, 9.5, "#334155");
     }
     doc.y -= 4;
   }
 
   if (input.recommendations.length) {
     doc.ensureSpace(24);
-    doc.text("Plan d'action recommande", 42, doc.y, { size: 10, bold: true, color: "#0f172a" });
+    doc.text("Plan d'action recommandé", 42, doc.y, { size: 10, bold: true, color: "#0f172a" });
     doc.y -= 13;
     for (const r of input.recommendations) {
-      doc.paragraph(`- ${r}`, 48, contentW - 10, 9.5, "#0f172a");
+      doc.paragraph(`•  ${r}`, 48, contentW - 10, 9.5, "#0f172a");
     }
   }
 
-  // Channels Table + Bar Chart
+  // Channels Table
   doc.sectionTitle("Performance par canal d'acquisition");
   if (!input.channels.length) {
-    doc.paragraph("Aucune donnee de canal enregistree sur cette periode.", 42, contentW, 9.5, "#64748b");
+    doc.paragraph("Aucune donnée de canal enregistrée sur cette période.", 42, contentW, 9.5, "#64748b");
   } else {
     doc.ensureSpace(28);
     doc.rect(42, doc.y, contentW, 20, "#f1f5f9");
@@ -303,8 +304,10 @@ export function buildReportPdfBuffer(input: PdfReportInput): Buffer {
     doc.text("Conv.", 540, doc.y - 13, { size: 8.5, bold: true, color: "#475569", align: "right" });
     doc.y -= 22;
 
-    for (const c of input.channels) {
+    for (let idx = 0; idx < input.channels.length; idx++) {
+      const c = input.channels[idx]!;
       doc.ensureSpace(20);
+      if (idx % 2 === 1) doc.rect(42, doc.y, contentW, 18, "#f8fafc");
       doc.text(c.name.slice(0, 26), 50, doc.y - 12, { size: 9, bold: true, color: "#0f172a" });
       doc.text(`${c.share}%`, 250, doc.y - 12, { size: 9, color: "#475569", align: "right" });
       doc.text(String(c.clicks), 320, doc.y - 12, { size: 9, color: "#0f172a", align: "right" });
