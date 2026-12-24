@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockingStep, funnel, kpis, sankey, userJourneys, type EventRow } from "./analytics";
+import { blockingStep, buildJourneyFlow, funnel, kpis, sankey, userJourneys, type EventRow } from "./analytics";
 
 const ev = (u: string, t: string, step = "", link: string | null = "l1"): EventRow =>
   ({ saas_id: "s1", link_id: link, event_type: t, external_user_id: u, step, created_at: new Date().toISOString() });
@@ -74,5 +74,58 @@ describe("analytics", () => {
     expect(journeys[0]?.channel).toBe("instagram");
     const flow = sankey(links, [], events, (c) => c, "s1", "channel");
     expect(flow.sources?.some((s) => s.name === "instagram" && s.signups === 1)).toBe(true);
+  });
+  it("buildJourneyFlow aggregates across SaaS and filters by SaaS, source, link, and journeyType", () => {
+    const links = [
+      { id: "l1", saas_id: "s1", channel: "facebook", name: "FB_Promo" },
+      { id: "l2", saas_id: "s2", channel: "whatsapp", name: "WA_Launch" },
+    ];
+    const clicks = [
+      { link_id: "l1", saas_id: "s1", created_at: "" },
+      { link_id: "l1", saas_id: "s1", created_at: "" },
+      { link_id: "l2", saas_id: "s2", created_at: "" },
+    ];
+    const events: EventRow[] = [
+      ev("u1", "signup", "", "l1"),
+      ev("u1", "onboarding_step", "profil", "l1"),
+      ev("u1", "subscription_activated", "", "l1"),
+      { ...ev("u2", "signup", "", "l2"), saas_id: "s2" },
+    ];
+
+    const allFlow = buildJourneyFlow(links, clicks, events, (c) => c, { saasId: "all" });
+    expect(allFlow.totalVisits).toBe(3);
+    expect(allFlow.totalSignups).toBe(2);
+    expect(allFlow.totalActivated).toBe(1);
+    expect(allFlow.totalPaid).toBe(1);
+    expect(allFlow.totalDropoffs).toBe(2); // 1 visit-only + 1 stopped at signup
+
+    const s1Only = buildJourneyFlow(links, clicks, events, (c) => c, { saasId: "s1" });
+    expect(s1Only.totalVisits).toBe(2);
+    expect(s1Only.totalSignups).toBe(1);
+    expect(s1Only.totalPaid).toBe(1);
+
+    const convertedOnly = buildJourneyFlow(links, clicks, events, (c) => c, {
+      saasId: "all",
+      journeyType: "converted",
+    });
+    expect(convertedOnly.totalSignups).toBe(1);
+    expect(convertedOnly.totalPaid).toBe(1);
+    expect(convertedOnly.totalDropoffs).toBe(0);
+
+    const dropoffOnly = buildJourneyFlow(links, clicks, events, (c) => c, {
+      saasId: "all",
+      source: "whatsapp",
+      journeyType: "dropoff",
+    });
+    expect(dropoffOnly.totalSignups).toBe(1);
+    expect(dropoffOnly.totalPaid).toBe(0);
+    expect(dropoffOnly.totalDropoffs).toBe(1);
+
+    const byLink = buildJourneyFlow(links, clicks, events, (c) => c, {
+      saasId: "s2",
+      linkId: "l2",
+      groupBy: "link",
+    });
+    expect(byLink.sources?.[0]?.name).toBe("WA_Launch");
   });
 });

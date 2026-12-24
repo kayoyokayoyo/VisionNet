@@ -137,6 +137,14 @@ export function AppSidebar() {
               </Collapsible>
 
               <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={path.startsWith("/cartographie")} tooltip="Cartographie des parcours" className={btn}>
+                  <Link to="/cartographie" onClick={close}>
+                    <GitBranch />
+                    <span>Cartographie</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={path.startsWith("/evolution")} tooltip="Évolution" className={btn}>
                   <Link to="/evolution" onClick={close}>
                     <TrendingUp />

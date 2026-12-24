@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/app/logo";
-import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { LogOut, RefreshCw, ShieldOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { clearAdminCache, ensureValidAdminSession } from "@/hooks/use-auth";
@@ -34,6 +34,8 @@ function AppLayout() {
   const { user, isAdmin } = Route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isCartographie = pathname.startsWith("/cartographie");
   const {
     notifications,
     unreadCount,
@@ -106,7 +108,13 @@ function AppLayout() {
             </Button>
           </div>
         </header>
-        <main className="animate-fade-in mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10 lg:px-10">
+        <main
+          className={
+            isCartographie
+              ? "animate-fade-in flex w-full min-w-0 flex-1 flex-col px-3 py-3 sm:px-5 sm:py-4 lg:h-[calc(100svh-4rem)] lg:overflow-hidden"
+              : "animate-fade-in mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10 lg:px-10"
+          }
+        >
           <Outlet />
         </main>
       </SidebarInset>

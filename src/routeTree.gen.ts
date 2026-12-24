@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAffiliationRouteImport } from './routes/_authenticated/affiliation'
 import { Route as AuthenticatedAnalytiqueRouteImport } from './routes/_authenticated/analytique'
+import { Route as AuthenticatedCartographieRouteImport } from './routes/_authenticated/cartographie'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDocumentationRouteImport } from './routes/_authenticated/documentation'
 import { Route as AuthenticatedEvenementsRouteImport } from './routes/_authenticated/evenements'
@@ -58,6 +59,12 @@ const AuthenticatedAnalytiqueRoute = AuthenticatedAnalytiqueRouteImport.update({
   path: '/analytique',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCartographieRoute =
+  AuthenticatedCartographieRouteImport.update({
+    id: '/cartographie',
+    path: '/cartographie',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -128,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/affiliation': typeof AuthenticatedAffiliationRoute
   '/analytique': typeof AuthenticatedAnalytiqueRoute
+  '/cartographie': typeof AuthenticatedCartographieRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documentation': typeof AuthenticatedDocumentationRoute
   '/evenements': typeof AuthenticatedEvenementsRoute
@@ -147,6 +155,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/affiliation': typeof AuthenticatedAffiliationRoute
   '/analytique': typeof AuthenticatedAnalytiqueRoute
+  '/cartographie': typeof AuthenticatedCartographieRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documentation': typeof AuthenticatedDocumentationRoute
   '/evenements': typeof AuthenticatedEvenementsRoute
@@ -168,6 +177,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/affiliation': typeof AuthenticatedAffiliationRoute
   '/_authenticated/analytique': typeof AuthenticatedAnalytiqueRoute
+  '/_authenticated/cartographie': typeof AuthenticatedCartographieRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/documentation': typeof AuthenticatedDocumentationRoute
   '/_authenticated/evenements': typeof AuthenticatedEvenementsRoute
@@ -189,6 +199,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/affiliation'
     | '/analytique'
+    | '/cartographie'
     | '/dashboard'
     | '/documentation'
     | '/evenements'
@@ -208,6 +219,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/affiliation'
     | '/analytique'
+    | '/cartographie'
     | '/dashboard'
     | '/documentation'
     | '/evenements'
@@ -228,6 +240,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/affiliation'
     | '/_authenticated/analytique'
+    | '/_authenticated/cartographie'
     | '/_authenticated/dashboard'
     | '/_authenticated/documentation'
     | '/_authenticated/evenements'
@@ -296,6 +309,13 @@ declare module '@tanstack/react-router' {
       path: '/analytique'
       fullPath: '/analytique'
       preLoaderRoute: typeof AuthenticatedAnalytiqueRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cartographie': {
+      id: '/_authenticated/cartographie'
+      path: '/cartographie'
+      fullPath: '/cartographie'
+      preLoaderRoute: typeof AuthenticatedCartographieRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -388,6 +408,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAffiliationRoute: typeof AuthenticatedAffiliationRoute
   AuthenticatedAnalytiqueRoute: typeof AuthenticatedAnalytiqueRoute
+  AuthenticatedCartographieRoute: typeof AuthenticatedCartographieRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDocumentationRoute: typeof AuthenticatedDocumentationRoute
   AuthenticatedEvenementsRoute: typeof AuthenticatedEvenementsRoute
@@ -400,6 +421,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAffiliationRoute: AuthenticatedAffiliationRoute,
   AuthenticatedAnalytiqueRoute: AuthenticatedAnalytiqueRoute,
+  AuthenticatedCartographieRoute: AuthenticatedCartographieRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDocumentationRoute: AuthenticatedDocumentationRoute,
   AuthenticatedEvenementsRoute: AuthenticatedEvenementsRoute,

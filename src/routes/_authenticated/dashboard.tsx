@@ -20,7 +20,6 @@ import {
 import { PageHeader } from "@/components/app/page-header";
 import { KpiSparkCard } from "@/components/app/kpi-spark-card";
 import { GeoOverviewCard } from "@/components/app/geo-overview-card";
-import { FlowMap } from "@/components/app/flow-map";
 import { DevicesChartCard } from "@/components/app/analytics/devices-panel";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorState } from "@/components/app/error-state";
@@ -34,10 +33,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { LiveIndicator } from "@/components/app/live-indicator";
 import { useLiveAnalytics } from "@/hooks/use-live-analytics";
-import { channelStats, eventUserName, kpis, sankey } from "@/lib/analytics";
+import { channelStats, eventUserName, kpis } from "@/lib/analytics";
 import { computeDevices, computeGeo, computeIntelligence } from "@/lib/analytics-intelligence";
 import { channelLabel } from "@/lib/channels";
-import { extractPath } from "@/lib/user-agent";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -237,54 +235,6 @@ function Page() {
     () => computeDevices(scopedRawClicks, scopedVisitEvents),
     [scopedRawClicks, scopedVisitEvents],
   );
-
-  const flowSaasId = useMemo(() => {
-    if (saasId !== "all") return saasId;
-    if (!d?.saas.length) return "";
-    // Pick the SaaS with the most activity so the journey map always shows real data
-    let bestId = d.saas[0]!.id;
-    let bestScore = -1;
-    for (const s of d.saas) {
-      const score =
-        d.clicks.filter((c) => c.saas_id === s.id).length +
-        d.events.filter((e) => e.saas_id === s.id).length;
-      if (score > bestScore) {
-        bestScore = score;
-        bestId = s.id;
-      }
-    }
-    return bestId;
-  }, [d, saasId]);
-
-  const flow = useMemo(
-    () =>
-      d && flowSaasId
-        ? sankey(
-            d.links,
-            d.clicks,
-            d.events,
-            channelLabel,
-            flowSaasId,
-            "channel",
-          )
-        : { nodes: [], links: [], totalVisits: 0, totalUsers: 0 },
-    [d, flowSaasId],
-  );
-
-  const topPages = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const v of scopedVisitEvents) {
-      const m = v.metadata as Record<string, unknown> | null | undefined;
-      const p =
-        (typeof m?.["page_path"] === "string" && m["page_path"].trim()) ||
-        extractPath(typeof m?.["url"] === "string" ? m["url"] : null);
-      if (p) map.set(p, (map.get(p) ?? 0) + 1);
-    }
-    return [...map.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)
-      .map(([path, views]) => ({ path, views }));
-  }, [scopedVisitEvents]);
 
   const intelligence = useMemo(
     () =>
@@ -717,23 +667,8 @@ function Page() {
           </div>
 
           {/* Row 5: Appareils (clean donut chart only — no OS/browser/stat cards) */}
-          <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-5">
-              <DevicesChartCard data={devices} loading={loading} />
-            </div>
-            {!loading && flow.links.length > 0 ? (
-              <Card className="min-w-0 gap-0 p-4 sm:p-6 lg:col-span-7">
-                <div className="mb-4 flex items-center gap-2">
-                  <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                    <Activity className="size-4" />
-                  </div>
-                  <h2 className="text-sm font-medium sm:text-base">Cartographie du parcours</h2>
-                </div>
-                <div className="animate-fade-in">
-                  <FlowMap data={flow} topPages={topPages} />
-                </div>
-              </Card>
-            ) : null}
+          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+            <DevicesChartCard data={devices} loading={loading} />
           </div>
         </>
       )}
