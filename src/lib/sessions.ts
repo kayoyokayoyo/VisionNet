@@ -26,11 +26,16 @@ export type SessionAction = {
 
 export type VisitorSession = {
   id: string;
+  visitorId: string;
   visitorLabel: string;
+  displayName: string | null;
+  saasId: string | null;
+  isBot: boolean;
   deviceType: DeviceType;
   os: string;
   browser: string;
   countryCode: string | null;
+  region: string | null;
   locationLabel: string;
   source: string;
   sessionType: SessionType;
@@ -87,6 +92,8 @@ export function sanitizeMetadata(meta: unknown): Record<string, string> {
 
 type RawTimelineEntry = {
   actorKey: string;
+  saasId: string | null;
+  displayName: string | null;
   ts: number;
   iso: string;
   kind: SessionAction["kind"];
@@ -98,9 +105,59 @@ type RawTimelineEntry = {
   os: string;
   browser: string;
   countryCode: string | null;
+  region: string | null;
   city: string | null;
   metadata: Record<string, string>;
 };
+
+const STRUCTURED_META_KEYS = new Set([
+  "url",
+  "page_path",
+  "referrer",
+  "name",
+  "full_name",
+  "user_name",
+  "display_name",
+  "email",
+  "user_email",
+  "latitude",
+  "longitude",
+  "vn_test",
+  "sandbox_test",
+  "city",
+  "region",
+  "country",
+  "device_type",
+  "os",
+  "browser",
+]);
+
+function readExtraMetadata(meta: unknown): Record<string, string> {
+  const src = metaRecord(meta);
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (STRUCTURED_META_KEYS.has(k) || SENSITIVE_KEY_RE.test(k)) continue;
+    if (v === null || v === undefined) continue;
+    if (typeof v === "string" && v.trim()) {
+      out[k] = v.trim().slice(0, 160);
+    } else if (typeof v === "number" || typeof v === "boolean") {
+      out[k] = String(v);
+    }
+  }
+  return out;
+}
+
+function readDisplayName(meta: unknown): string | null {
+  return (
+    readStr(meta, "name") ??
+    readStr(meta, "full_name") ??
+    readStr(meta, "display_name") ??
+    readStr(meta, "user_name") ??
+    readStr(meta, "email") ??
+    readStr(meta, "user_email") ??
+    null
+  );
+}
 
 export function buildSessions(
   links: LinkMeta[],
@@ -141,19 +198,22 @@ export function buildSessions(
     const path = readStr(v.metadata, "page_path") ?? extractPath(readStr(v.metadata, "url"));
     entries.push({
       actorKey: actor,
+      saasId: v.saas_id || null,
+      displayName: readDisplayName(v.metadata),
       ts,
       iso: v.created_at,
       kind: "navigation",
       label: "Page visitée",
       page: path,
-      detail: path ? `Navigation vers ${path}` : "Visite enregistrée",
+      detail: path === "/" ? "Page d'accueil" : path ? `Page ${path}` : "Visite enregistrée",
       source: sourceFrom(resolveLink(v), readStr(v.metadata, "referrer")),
       deviceType: dt,
       os,
       browser,
       countryCode: readStr(v.metadata, "country")?.toUpperCase().slice(0, 2) ?? null,
+      region: readStr(v.metadata, "region"),
       city: readStr(v.metadata, "city"),
-      metadata: sanitizeMetadata(v.metadata),
+      metadata: readExtraMetadata(v.metadata),
     });
   }
 
@@ -164,6 +224,8 @@ export function buildSessions(
     const ua = parseUserAgent(c.user_agent);
     entries.push({
       actorKey: c.ip_hash ? `ip:${c.ip_hash}` : `click:${c.id}`,
+      saasId: link?.saas_id ?? null,
+      displayName: null,
       ts,
       iso: c.created_at,
       kind: "click",
@@ -175,6 +237,7 @@ export function buildSessions(
       os: ua.os,
       browser: ua.browser,
       countryCode: c.country?.toUpperCase().slice(0, 2) ?? null,
+      region: null,
       city: null,
       metadata: c.referrer ? { referrer: extractSourceHost(c.referrer) } : {},
     });
@@ -195,19 +258,22 @@ export function buildSessions(
 
     entries.push({
       actorKey: actor,
+      saasId: e.saas_id || null,
+      displayName: readDisplayName(e.metadata),
       ts,
       iso: e.created_at,
       kind,
       label,
       page: path,
-      detail: e.step ? maskSensitiveText(e.step) : null,
+      detail: e.step ? e.step : null,
       source: sourceFrom(resolveLink(e), readStr(e.metadata, "referrer")),
       deviceType: (readStr(e.metadata, "device_type") as DeviceType | null) ?? "unknown",
       os: readStr(e.metadata, "os") ?? "Inconnu",
       browser: readStr(e.metadata, "browser") ?? "Inconnu",
       countryCode: readStr(e.metadata, "country")?.toUpperCase().slice(0, 2) ?? null,
+      region: readStr(e.metadata, "region"),
       city: readStr(e.metadata, "city"),
-      metadata: sanitizeMetadata(e.metadata),
+      metadata: readExtraMetadata(e.metadata),
     });
   }
 
@@ -241,21 +307,27 @@ export function buildSessions(
       const deviceEntry = chunk.find((x) => x.deviceType !== "unknown") ?? first;
       const geoEntry = chunk.find((x) => x.countryCode) ?? first;
       const countryCode = geoEntry.countryCode;
-      const locationLabel = geoEntry.city && countryCode
-        ? `${geoEntry.city}, ${countryNameFr(countryCode)}`
-        : countryCode
-          ? countryNameFr(countryCode)
-          : "Inconnue";
+      const region = geoEntry.region ?? null;
+      const locationParts = [geoEntry.city, region, countryCode ? countryNameFr(countryCode) : null].filter(Boolean);
+      const locationLabel = locationParts.length ? locationParts.join(", ") : "Inconnue";
 
       const realSource = chunk.find((x) => x.source && x.source !== "Direct")?.source ?? first.source;
+      const saasId = chunk.find((x) => x.saasId)?.saasId ?? null;
+      const displayName = chunk.find((x) => x.displayName)?.displayName ?? null;
+      const isBot = deviceEntry.deviceType === "bot";
 
       sessions.push({
         id: `${actorKey}:${idx}:${first.ts}`,
-        visitorLabel: maskVisitorId(actorKey),
+        visitorId: actorKey,
+        visitorLabel: displayName ?? actorKey,
+        displayName,
+        saasId,
+        isBot,
         deviceType: deviceEntry.deviceType,
         os: deviceEntry.os,
         browser: deviceEntry.browser,
         countryCode,
+        region,
         locationLabel,
         source: realSource,
         sessionType,

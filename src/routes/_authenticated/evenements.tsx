@@ -276,6 +276,7 @@ function Page() {
           rawClicks={scopedRawClicks}
           visitEvents={scopedVisitEvents}
           events={scopedEvents}
+          saasNames={saasName}
           loading={loading}
         />
       ) : (
