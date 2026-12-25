@@ -123,41 +123,69 @@ function AppLayout() {
 }
 
 function HeaderLivePill() {
-  const [visitors, setVisitors] = useState<{ id: string; label: string; time: string }[]>([]);
+  const [groups, setGroups] = useState<
+    { saasId: string; name: string; count: number; lastAt: string; lastTime: string }[]
+  >([]);
+  const [totalCount, setTotalCount] = useState(0);
 
   useEffect(() => {
     let active = true;
 
     const load = async () => {
       const since = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-      const { data } = await supabase
-        .from("events")
-        .select("visitor_id, external_user_id, metadata, created_at")
-        .gte("created_at", since)
-        .order("created_at", { ascending: false })
-        .limit(30);
+      const [eventsRes, saasRes] = await Promise.all([
+        supabase
+          .from("events")
+          .select("saas_id, visitor_id, external_user_id, created_at")
+          .gte("created_at", since)
+          .order("created_at", { ascending: false })
+          .limit(200),
+        supabase.from("saas").select("id, name"),
+      ]);
 
-      if (!active || !data) return;
-      const seen = new Map<string, { id: string; label: string; time: string }>();
-      for (const row of data) {
-        const meta = row.metadata as Record<string, unknown> | null | undefined;
-        const name =
-          (typeof meta?.["name"] === "string" && meta["name"].trim()) ||
-          (typeof meta?.["email"] === "string" && meta["email"].trim()) ||
-          (typeof meta?.["user_name"] === "string" && meta["user_name"].trim()) ||
-          null;
-        const key = row.external_user_id || row.visitor_id || "";
-        if (!key || seen.has(key)) continue;
-        seen.set(key, {
-          id: key,
-          label: name ?? `Visiteur ${key.slice(0, 6)}`,
-          time: new Date(row.created_at).toLocaleTimeString("fr-FR", {
+      if (!active || !eventsRes.data) return;
+
+      const saasNames = new Map<string, string>();
+      for (const s of saasRes.data ?? []) {
+        saasNames.set(s.id, s.name);
+      }
+
+      const globalVisitors = new Set<string>();
+      const bySaas = new Map<string, { visitors: Set<string>; lastAt: string }>();
+
+      for (const row of eventsRes.data) {
+        const visitorKey = row.external_user_id || row.visitor_id || "";
+        if (!visitorKey) continue;
+
+        const sid = row.saas_id || "unknown";
+        globalVisitors.add(`${sid}:${visitorKey}`);
+
+        const existing = bySaas.get(sid);
+        if (existing) {
+          existing.visitors.add(visitorKey);
+        } else {
+          bySaas.set(sid, {
+            visitors: new Set([visitorKey]),
+            lastAt: row.created_at,
+          });
+        }
+      }
+
+      const list = [...bySaas.entries()]
+        .map(([sid, info]) => ({
+          saasId: sid,
+          name: saasNames.get(sid) ?? "SaaS inconnu",
+          count: info.visitors.size,
+          lastAt: info.lastAt,
+          lastTime: new Date(info.lastAt).toLocaleTimeString("fr-FR", {
             hour: "2-digit",
             minute: "2-digit",
           }),
-        });
-      }
-      setVisitors([...seen.values()]);
+        }))
+        .sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt));
+
+      setTotalCount(globalVisitors.size);
+      setGroups(list);
     };
 
     void load();
@@ -176,8 +204,7 @@ function HeaderLivePill() {
     };
   }, []);
 
-  const count = visitors.length;
-  const isOnline = count > 0;
+  const isOnline = totalCount > 0;
 
   return (
     <Popover>
@@ -189,7 +216,11 @@ function HeaderLivePill() {
               ? "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success transition-colors hover:bg-success/15"
               : "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted"
           }
-          aria-label={isOnline ? `${count} visiteur actif` : "Aucun visiteur actif"}
+          aria-label={
+            isOnline
+              ? `${totalCount} visiteur${totalCount > 1 ? "s" : ""} actif${totalCount > 1 ? "s" : ""}`
+              : "Aucun visiteur actif"
+          }
         >
           <span className="relative flex size-2 shrink-0">
             {isOnline ? (
@@ -203,27 +234,32 @@ function HeaderLivePill() {
               }
             />
           </span>
-          <span className="tabular-nums sm:hidden">{count}</span>
+          <span className="tabular-nums sm:hidden">{totalCount}</span>
           <span className="hidden tabular-nums sm:inline">
-            {isOnline ? `${count} en ligne` : "0 actif"}
+            {isOnline ? `${totalCount} en ligne` : "0 actif"}
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-3">
+      <PopoverContent align="end" className="w-72 p-3">
         <div className="mb-2 flex items-center justify-between text-xs font-medium">
           <span>Activité (5 min)</span>
-          <span className="tabular-nums text-muted-foreground">{count}</span>
+          <span className="tabular-nums text-muted-foreground">{totalCount}</span>
         </div>
-        {count === 0 ? (
+        {totalCount === 0 ? (
           <p className="py-2 text-xs text-muted-foreground">
             Aucun visiteur détecté pour le moment.
           </p>
         ) : (
           <ul className="max-h-56 space-y-1.5 overflow-y-auto text-xs">
-            {visitors.map((v) => (
-              <li key={v.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-2 py-1.5">
-                <span className="truncate font-medium">{v.label}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{v.time}</span>
+            {groups.map((g) => (
+              <li
+                key={g.saasId}
+                className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-2.5 py-1.5"
+              >
+                <span className="truncate font-medium">
+                  {g.count} visiteur{g.count > 1 ? "s" : ""} ({g.name})
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{g.lastTime}</span>
               </li>
             ))}
           </ul>
